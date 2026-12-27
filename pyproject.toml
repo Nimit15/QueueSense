@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "queuesense"
+version = "2.0.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "websockets",
+  "pydantic>=2",
+  "pyyaml",
+  "numpy",
+  "psutil",
+  "pandas",
+  "traci",
+  "sumolib",
+  "ultralytics",
+  "onnxruntime",
+  "opencv-python"
+]
+
+[project.optional-dependencies]
+proof = ["libsumo", "onnx", "onnxscript"]
+dev = ["pytest","httpx","ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

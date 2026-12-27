@@ -1,0 +1,79 @@
+simulation:
+  network: sumo/network_v3/corridor_v3.net.xml
+  routes_dir: sumo/routes_v3
+  step_length_s: 1.0
+  duration_s: 3600
+  warmup_s: 300
+  seeds: [42,43,44,45,46,47,48,49,50,51]
+  heldout_seeds: [52,53]
+  # Receiving edge for each straight-through approach.
+  receiving_links:
+    J1: {north: out_south_1, south: out_north_1, east: out_west, west: art_east_1}
+    J2: {north: out_south_2, south: out_north_2, east: art_west_1, west: art_east_out}
+  wave_offset_s: 10
+composition_threshold: 0.10
+# IRC:106-1990 Table 1, grouped by project vehicle equivalents.
+irc106_pcu:
+  two_wheeler: {low: 0.50, high: 0.75, default: 0.50}
+  three_wheeler: {low: 1.20, high: 2.00, default: 1.20}
+  hatchback: &car {low: 1.0, high: 1.0, default: 1.0}
+  sedan: *car
+  suv: *car
+  muv: *car
+  van: *car
+  bicycle: {low: 0.40, high: 0.50, default: 0.40}
+  lcv: &light {low: 1.40, high: 2.00, default: 1.50}
+  tempo_traveller: *light
+  mini_bus: *light
+  bus: &heavy {low: 2.20, high: 3.70, default: 2.20}
+  truck: *heavy
+  others: *car
+safety:
+  min_green_s: 10.0
+  max_green_s: 60.0
+  yellow_s: 5.0
+  all_red_s: 2.0
+  max_all_red_extension_s: 3.0
+  startup_flash_s: 3.0
+  pedestrian_walk_s: 7.0
+  pedestrian_clearance_s: 5.0
+  max_wait_fairness_s: 90.0
+  stale_telemetry_s: 3.0
+  watchdog_strike_limit: 3
+  watchdog_recovery_frames: 3
+controllers:
+  fixed_time:
+    cycle_s: 90
+    ns_green_s: 38
+    ew_green_s: 38
+    yellow_s: 5
+    all_red_s: 2
+  actuated:
+    min_green_s: 10
+    max_green_s: 60
+    gap_threshold_s: 3.0
+  queue_pressure:
+    alpha: 0.4
+    beta: 0.4
+    gamma: 0.2
+    q_norm: 20.0
+    w_norm: 90.0
+    a_norm: 30.0
+  selector_v2:
+    lookahead_s: 4.0
+    exit_box_clear_threshold: 0.38
+    exit_box_soft_threshold: 0.48
+    exit_box_block_threshold: 0.60
+    link_clear_threshold: 0.36
+    link_soft_threshold: 0.44
+    link_block_threshold: 0.54
+    min_mode_persistence_steps: 2
+    soft_discount_max: 0.55
+    stalled_lane_capacity_penalty: 0.65
+    switch_hysteresis_margin: 0.021
+  emergency:
+    discharge_pcu_per_s: 1.0
+    flush_lead_time_s: 18.0
+    min_clear_exit_occupancy: 0.30
+    max_preemption_s: 45.0
+    post_recovery_boost_s: 15.0

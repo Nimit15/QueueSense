@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+websockets
+pydantic>=2
+pyyaml
+numpy
+pandas
+traci
+sumolib
+ultralytics
+onnxruntime
+opencv-python
+pytest
+httpx
+ruff
