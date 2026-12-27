@@ -1,0 +1,17 @@
+**
+!frontend/
+!frontend/**
+frontend/node_modules/
+frontend/dist/
+frontend/.env*
+!configs/
+!configs/**
+!src/
+!src/**
+!results/
+results/*
+!results/v2_verified/
+!results/v2_verified/*.json
+**/__pycache__/
+**/*.pt
+**/*.onnx

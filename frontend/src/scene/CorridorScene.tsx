@@ -1,0 +1,228 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
+import { Vector3 } from 'three'
+import type { RefObject } from 'react'
+import { ACESFilmicToneMapping, Fog, MathUtils, Group } from 'three'
+import { useState, useLayoutEffect, useRef, memo } from 'react'
+import { Pedestrians } from './Pedestrians'
+import { StaticPass } from './StaticPass'
+import { DaylightLighting } from './DaylightLighting'
+import { IndianFleet } from './IndianFleet'
+import { JunctionSignals } from './JunctionSignals'
+import { Pane, useCorridorStore, usePane } from '../store/useCorridorStore'
+
+const rain = new Float32Array(1800 * 6)
+for (let i = 0; i < 1800; i++) {
+  const x = ((i * 71.29) % 188) - 94,
+    y = (i * 4.136) % 46,
+    z = ((i * 16.273) % 154) - 77
+  rain.set([x, y, z, x + 0.54, y - 1.48, z], 6 * i)
+}
+function Rain() {
+  const drops = useRef<Group>(null!)
+  const frame = usePane()
+  useFrame(() => {
+    const { time_s, weather } = frame()
+    drops.current.visible = weather === 'rain'
+    drops.current.position.y = -((time_s * 14) % 23)
+  })
+  return (
+    <group ref={drops}>
+      <lineSegments>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[rain, 3]} />
+        </bufferGeometry>
+        <lineBasicMaterial color="#eef7ff" transparent opacity={0.44} depthWrite={false} />
+      </lineSegments>
+    </group>
+  )
+}
+function Atmosphere({ split }: { split: boolean }) {
+  const night = useCorridorStore((s) => s.theme === 'dark')
+  const fog = useRef<Fog>(null!)
+  const camera = useThree((s) => s.camera)
+  const portrait = useThree((s) => s.size.width < s.size.height * 0.85)
+  const stacked = useThree(
+    (s) => split && s.size.width < 768 && window.innerHeight > window.innerWidth && window.innerWidth < 768,
+  )
+  const view = useCorridorStore((s) => s.view)
+  const reset = useCorridorStore((s) => s.recenter)
+  const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null)
+  const moving = useRef(true)
+  const initialized = useRef(false)
+  const goal = useRef(new Vector3())
+  const target = useRef(new Vector3())
+  const zoom = useThree((s) =>
+    Math.min(
+      s.size.width / (stacked ? 126 : portrait ? 78 : split ? 103 : 150),
+      s.size.height / (stacked ? 131 : portrait ? 163 : split ? 126 : 90),
+    ),
+  )
+  useLayoutEffect(() => {
+    target.current.set(view === 1 ? -42 : view === 2 ? 42 : 0, 0, 0)
+    goal.current
+      .fromArray(
+        stacked ? [34, 187, 105] : portrait ? [144, 169, 32] : split ? [127, 165, 76] : [54, 166, 131],
+      )
+      .add(target.current)
+    moving.current = true
+  }, [zoom, split, portrait, stacked, view, reset])
+  useFrame((_, dt) => {
+    if (!moving.current) return
+    const end = zoom * (view ? 1.85 : 1)
+    const k =
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches || !initialized.current
+        ? 1
+        : 1 - Math.exp(-9 * dt)
+    const done = camera.position.distanceTo(goal.current) < 0.03 && Math.abs(camera.zoom - end) < 0.003
+    camera.position.lerp(goal.current, done ? 1 : k)
+    camera.zoom += (end - camera.zoom) * (done ? 1 : k)
+    const orbit = controls.current
+    if (orbit) {
+      orbit.target.lerp(target.current, done ? 1 : k)
+      orbit.update()
+    } else camera.lookAt(target.current)
+    camera.updateProjectionMatrix()
+    initialized.current = true
+    moving.current = !done
+  })
+  const frame = usePane()
+  useFrame((_, dt) => {
+    const { weather } = frame()
+    const dense = weather === 'dense_fog',
+      wet = weather === 'rain'
+    fog.current.near = MathUtils.damp(fog.current.near, dense ? (split ? 220 : 211) : wet ? 182 : 209, 3, dt)
+    fog.current.far = MathUtils.damp(fog.current.far, dense ? (split ? 290 : 275) : wet ? 382 : 550, 3, dt)
+  })
+  return (
+    <>
+      <fog ref={fog} attach="fog" args={[night ? '#162033' : '#EEF2F6', 209, 550]} />
+      {!split && (
+        <OrbitControls
+          ref={controls}
+          onStart={() => {
+            moving.current = false
+          }}
+          enableDamping
+          dampingFactor={0.09}
+          enablePan={false}
+          minZoom={zoom * 0.82}
+          maxZoom={zoom * 4}
+          minPolarAngle={0.15}
+          maxPolarAngle={1.05}
+        />
+      )}
+    </>
+  )
+}
+type Anchor = { anchor: RefObject<HTMLElement | null> }
+function ProjectEvent({ anchor }: Anchor) {
+  const frame = usePane()
+  const point = useRef(new Vector3())
+  useFrame(({ camera, size }) => {
+    const el = anchor.current
+    if (!el || !el.textContent) return
+    const bus = el.textContent.startsWith('Broken') ? frame().stalled_bus : null
+    const p = point.current
+      .set(bus?.x ?? (el.textContent === 'Clearing Ahead' || (el.textContent === 'Clearing Crossing' && frame().junctions.J2?.clearing_crossing) ? 42 : -42), bus ? 3.6 : 6, bus?.z ?? 0)
+      .project(camera)
+    const split = useCorridorStore.getState().split
+    const mobile = window.innerWidth < 768
+    const stacked = mobile && split && window.innerHeight > window.innerWidth
+    const top = stacked
+      ? el.parentElement?.previousElementSibling
+        ? 92
+        : 145
+      : split
+        ? 195
+        : mobile
+          ? 145
+          : 118
+    const half = el.offsetWidth / 2 + 6
+    el.style.visibility = Math.abs(p.x) > 1 || Math.abs(p.y) > 1 ? 'hidden' : 'visible'
+    el.style.transform =
+      'translate(' +
+      Math.min(size.width - half, Math.max(half, ((1 + p.x) * size.width) / 2)) +
+      'px,' +
+      Math.min(
+        size.height - (stacked && !el.parentElement?.previousElementSibling ? 42 : 100),
+        Math.max(top, ((1 - p.y) * size.height) / 2 - 31),
+      ) +
+      'px) translate(-50%,-50%)'
+  })
+  return null
+}
+function EventChip({ side, anchor }: Anchor & { side: 'left' | 'right' }) {
+  const event = useCorridorStore((s) => {
+    const { kpis, receipts, junctions } = s[side]
+    if (junctions.J1?.phase === 'FLASHING_AMBER' || junctions.J2?.phase === 'FLASHING_AMBER') return 'Caution · Flashing Amber'
+    if (junctions.J1?.clearing_crossing || junctions.J2?.clearing_crossing) return 'Clearing Crossing'
+    if (s[side].system_stopped || s[side].restoring) return 'Clearing traffic'
+    if (kpis?.watchdog_fallback) return 'Safe Backup Timer'
+
+    if (kpis?.emergency_stage === 'FLUSHING_J2') return 'Clearing Ahead'
+    if (kpis?.emergency_stage === 'CORRIDOR_CLEAR') return 'Green Path Open'
+    if (s[side].stalled_bus) return 'Broken Bus · Rerouting'
+    if (kpis?.emergency_stage === 'RECOVERY') return 'Resuming Normal'
+    if (receipts.J1?.regime === 'BLOCKED' && junctions.J1.phase !== 'EW_GREEN' && !junctions.J1.manual)
+      return 'Road Full · Holding'
+    return ''
+  })
+  return (
+    <strong
+      ref={anchor}
+      className={'event ' + (event.startsWith('Road') ? 'gate' : /^(Safe|Caution|Clearing Crossing)/.test(event) ? 'safe' : '')}
+    >
+      {event}
+    </strong>
+  )
+}
+export const CorridorScene = memo(function CorridorScene({
+  side,
+  split,
+}: {
+  side: 'left' | 'right'
+  split: boolean
+}) {
+  const night = useCorridorStore((s) => s.theme === 'dark')
+  const [lost, setLost] = useState(false)
+  const anchor = useRef<HTMLElement>(null)
+  return (
+    <section
+      className="pane"
+      onDoubleClick={() => useCorridorStore.setState((s) => ({ view: 0, recenter: s.recenter + 1 }))}
+    >
+      <Canvas
+        onCreated={({ gl }) => {
+          const canvas = gl.domElement
+          canvas.addEventListener('webglcontextlost', (event) => {
+            event.preventDefault()
+            setLost(true)
+          })
+          canvas.addEventListener('webglcontextrestored', () => setLost(false))
+        }}
+        scene={{ environmentIntensity: 0.35 }}
+        orthographic
+        shadows="percentage"
+        dpr={split && window.innerWidth < 768 ? 1 : [1, 1.5]}
+        camera={{ position: [54, 166, 131], near: 1, far: 600 }}
+        gl={{ antialias: true, toneMapping: ACESFilmicToneMapping }}
+      >
+        <Pane.Provider value={side}>
+          <color attach="background" args={[night ? '#0F172A' : '#EEF2F6']} />
+          <Atmosphere split={split} />
+          <DaylightLighting />
+          <StaticPass>
+            <Rain />
+            <JunctionSignals />
+            <IndianFleet />
+            <Pedestrians />
+          </StaticPass>
+          <ProjectEvent anchor={anchor} />
+        </Pane.Provider>
+      </Canvas>
+      {lost && <button className="glass recover" onClick={() => window.location.reload()}>Graphics interrupted · Retry</button>}
+      <EventChip side={side} anchor={anchor} />
+    </section>
+  )
+})
