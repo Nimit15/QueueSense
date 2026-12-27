@@ -1,0 +1,237 @@
+{
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "scenario": "bottleneck",
+  "duration_s": 1200,
+  "rows": {
+    "no_preemption": {
+      "ambulance_travel_time_s": 288.8,
+      "ambulance_wait_s": 157.4,
+      "entry_to_J2_exit_s": 210.8,
+      "green_interruptions": 3.6,
+      "ambulance_stops": 5.0,
+      "cross_street_recovery_delay_s": 30.2,
+      "safety_violations": 0.0,
+      "flush_request_s": 0.0,
+      "recovery_boost_s": 0.0,
+      "J2_green_lead_s": 0.0
+    },
+    "naive_local_preemption": {
+      "ambulance_travel_time_s": 286.6,
+      "ambulance_wait_s": 165.6,
+      "entry_to_J2_exit_s": 198.8,
+      "green_interruptions": 4.2,
+      "ambulance_stops": 4.0,
+      "cross_street_recovery_delay_s": 24.2,
+      "safety_violations": 0.0,
+      "flush_request_s": 0.0,
+      "recovery_boost_s": 0.0,
+      "J2_green_lead_s": -27.0
+    },
+    "queuesense_downstream_flush": {
+      "ambulance_travel_time_s": 272.4,
+      "ambulance_wait_s": 148.6,
+      "entry_to_J2_exit_s": 170.8,
+      "green_interruptions": 3.2,
+      "ambulance_stops": 4.0,
+      "cross_street_recovery_delay_s": 9.6,
+      "safety_violations": 0.0,
+      "flush_request_s": 17.8,
+      "recovery_boost_s": 15.0,
+      "J2_green_lead_s": 16.8
+    }
+  },
+  "samples": {
+    "no_preemption": [
+      {
+        "ambulance_travel_time_s": 298.0,
+        "ambulance_wait_s": 159.0,
+        "entry_to_J2_exit_s": 229,
+        "green_interruptions": 4,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 30,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": 0
+      },
+      {
+        "ambulance_travel_time_s": 283.0,
+        "ambulance_wait_s": 158.0,
+        "entry_to_J2_exit_s": 220,
+        "green_interruptions": 4,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 39,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": 0
+      },
+      {
+        "ambulance_travel_time_s": 281.0,
+        "ambulance_wait_s": 153.0,
+        "entry_to_J2_exit_s": 151,
+        "green_interruptions": 2,
+        "ambulance_stops": 5,
+        "cross_street_recovery_delay_s": 18,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": 0
+      },
+      {
+        "ambulance_travel_time_s": 299.0,
+        "ambulance_wait_s": 156.0,
+        "entry_to_J2_exit_s": 235,
+        "green_interruptions": 4,
+        "ambulance_stops": 7,
+        "cross_street_recovery_delay_s": 24,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": 0
+      },
+      {
+        "ambulance_travel_time_s": 283.0,
+        "ambulance_wait_s": 161.0,
+        "entry_to_J2_exit_s": 219,
+        "green_interruptions": 4,
+        "ambulance_stops": 5,
+        "cross_street_recovery_delay_s": 40,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": 0
+      }
+    ],
+    "naive_local_preemption": [
+      {
+        "ambulance_travel_time_s": 297.0,
+        "ambulance_wait_s": 169.0,
+        "entry_to_J2_exit_s": 229,
+        "green_interruptions": 5,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 30,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": -27
+      },
+      {
+        "ambulance_travel_time_s": 286.0,
+        "ambulance_wait_s": 175.0,
+        "entry_to_J2_exit_s": 224,
+        "green_interruptions": 5,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 35,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": -27
+      },
+      {
+        "ambulance_travel_time_s": 281.0,
+        "ambulance_wait_s": 162.0,
+        "entry_to_J2_exit_s": 151,
+        "green_interruptions": 3,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 18,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": -27
+      },
+      {
+        "ambulance_travel_time_s": 293.0,
+        "ambulance_wait_s": 163.0,
+        "entry_to_J2_exit_s": 231,
+        "green_interruptions": 5,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 28,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": -27
+      },
+      {
+        "ambulance_travel_time_s": 276.0,
+        "ambulance_wait_s": 159.0,
+        "entry_to_J2_exit_s": 159,
+        "green_interruptions": 3,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 10,
+        "safety_violations": 0,
+        "flush_request_s": 0,
+        "recovery_boost_s": 0,
+        "J2_green_lead_s": -27
+      }
+    ],
+    "queuesense_downstream_flush": [
+      {
+        "ambulance_travel_time_s": 291.0,
+        "ambulance_wait_s": 161.0,
+        "entry_to_J2_exit_s": 199,
+        "green_interruptions": 4,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 9,
+        "safety_violations": 0,
+        "flush_request_s": 17,
+        "recovery_boost_s": 15,
+        "J2_green_lead_s": 16
+      },
+      {
+        "ambulance_travel_time_s": 285.0,
+        "ambulance_wait_s": 166.0,
+        "entry_to_J2_exit_s": 194,
+        "green_interruptions": 4,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 18,
+        "safety_violations": 0,
+        "flush_request_s": 21,
+        "recovery_boost_s": 15,
+        "J2_green_lead_s": 20
+      },
+      {
+        "ambulance_travel_time_s": 280.0,
+        "ambulance_wait_s": 156.0,
+        "entry_to_J2_exit_s": 132,
+        "green_interruptions": 2,
+        "ambulance_stops": 4,
+        "cross_street_recovery_delay_s": 7,
+        "safety_violations": 0,
+        "flush_request_s": 15,
+        "recovery_boost_s": 15,
+        "J2_green_lead_s": 14
+      },
+      {
+        "ambulance_travel_time_s": 292.0,
+        "ambulance_wait_s": 157.0,
+        "entry_to_J2_exit_s": 201,
+        "green_interruptions": 4,
+        "ambulance_stops": 5,
+        "cross_street_recovery_delay_s": 7,
+        "safety_violations": 0,
+        "flush_request_s": 17,
+        "recovery_boost_s": 15,
+        "J2_green_lead_s": 16
+      },
+      {
+        "ambulance_travel_time_s": 214.0,
+        "ambulance_wait_s": 103.0,
+        "entry_to_J2_exit_s": 128,
+        "green_interruptions": 2,
+        "ambulance_stops": 3,
+        "cross_street_recovery_delay_s": 7,
+        "safety_violations": 0,
+        "flush_request_s": 19,
+        "recovery_boost_s": 15,
+        "J2_green_lead_s": 18
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "network": "sumo/network_v3/corridor_v3.net.xml",
+  "checks": {
+    "topology": true,
+    "safety_timing": true,
+    "hysteresis": true,
+    "watchdog": true,
+    "unknown": true,
+    "isolation": true,
+    "emergency_flush": true,
+    "receipt": true
+  },
+  "approaches": {
+    "J1": {
+      "north": "out_south_1",
+      "south": "out_north_1",
+      "east": "out_west",
+      "west": "art_east_1"
+    },
+    "J2": {
+      "north": "out_south_2",
+      "south": "out_north_2",
+      "east": "art_west_1",
+      "west": "art_east_out"
+    }
+  },
+  "missing": []
+}

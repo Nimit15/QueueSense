@@ -1,0 +1,18 @@
+<additional>
+  <laneAreaDetector id="exit_box_out_south_1_0" lane="out_south_1_0" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_south_1_1" lane="out_south_1_1" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_north_1_0" lane="out_north_1_0" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_north_1_1" lane="out_north_1_1" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_west_0" lane="out_west_0" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_west_1" lane="out_west_1" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_art_east_1_0" lane="art_east_1_0" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_art_east_1_1" lane="art_east_1_1" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_south_2_0" lane="out_south_2_0" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_south_2_1" lane="out_south_2_1" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_north_2_0" lane="out_north_2_0" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_out_north_2_1" lane="out_north_2_1" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_art_west_1_0" lane="art_west_1_0" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_art_west_1_1" lane="art_west_1_1" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_art_east_out_0" lane="art_east_out_0" pos="0" length="45" file="NUL" period="3600" />
+  <laneAreaDetector id="exit_box_art_east_out_1" lane="art_east_out_1" pos="0" length="45" file="NUL" period="3600" />
+</additional>

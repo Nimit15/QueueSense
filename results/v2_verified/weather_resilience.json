@@ -1,0 +1,60 @@
+{
+  "source": "UVH-26 validation with synthetic corruptions",
+  "frames": 40,
+  "rows": {
+    "clear": {
+      "expected": "CLEAR",
+      "predictions": {
+        "CLEAR": 40
+      },
+      "enhanced": 0,
+      "accuracy": 1.0
+    },
+    "haze": {
+      "expected": "LIGHT_HAZE",
+      "predictions": {
+        "LIGHT_HAZE": 40
+      },
+      "enhanced": 40,
+      "accuracy": 1.0
+    },
+    "rain": {
+      "expected": "MONSOON_RAIN",
+      "predictions": {
+        "MONSOON_RAIN": 37,
+        "LIGHT_HAZE": 1,
+        "CLEAR": 2
+      },
+      "enhanced": 38,
+      "accuracy": 0.925
+    },
+    "night": {
+      "expected": "NIGHT_LOW_LIGHT",
+      "predictions": {
+        "NIGHT_LOW_LIGHT": 40
+      },
+      "enhanced": 40,
+      "accuracy": 1.0
+    },
+    "whiteout": {
+      "expected": "DENSE_FOG_WHITEOUT",
+      "predictions": {
+        "DENSE_FOG_WHITEOUT": 40
+      },
+      "enhanced": 0,
+      "accuracy": 1.0
+    },
+    "freeze": {
+      "expected": "CAMERA_BLIND_OR_FROZEN",
+      "predictions": {
+        "CAMERA_BLIND_OR_FROZEN": 40
+      },
+      "enhanced": 0,
+      "accuracy": 1.0
+    }
+  },
+  "diagnostic_mean_ms": 1.7822620793594979,
+  "diagnostic_p95_ms": 1.7730099847540255,
+  "clahe_gamma_mean_ms": 19.409363557608263,
+  "false_clear_under_whiteout": 0.0
+}

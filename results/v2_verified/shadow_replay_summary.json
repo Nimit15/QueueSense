@@ -1,0 +1,87 @@
+{
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51
+  ],
+  "method": "Junction-seconds on observed baseline states after warmup. Avoided counts only shadow applied phases no longer serving a halted movement, not realized time savings.",
+  "scenarios": {
+    "light": {
+      "A": {
+        "gate_interventions_shadow": 108.5,
+        "wasted_green_on_blocked_exit_seconds": 0.2,
+        "one_step_avoided_seconds": 0.2,
+        "shadow_decision_receipts_count": 6600.0
+      },
+      "C": {
+        "gate_interventions_shadow": 302.4,
+        "wasted_green_on_blocked_exit_seconds": 0.0,
+        "one_step_avoided_seconds": 0.0,
+        "shadow_decision_receipts_count": 6600.0
+      }
+    },
+    "balanced": {
+      "A": {
+        "gate_interventions_shadow": 47.5,
+        "wasted_green_on_blocked_exit_seconds": 8.7,
+        "one_step_avoided_seconds": 8.7,
+        "shadow_decision_receipts_count": 6600.0
+      },
+      "C": {
+        "gate_interventions_shadow": 120.0,
+        "wasted_green_on_blocked_exit_seconds": 11.1,
+        "one_step_avoided_seconds": 0.0,
+        "shadow_decision_receipts_count": 6600.0
+      }
+    },
+    "uneven": {
+      "A": {
+        "gate_interventions_shadow": 195.0,
+        "wasted_green_on_blocked_exit_seconds": 53.2,
+        "one_step_avoided_seconds": 52.2,
+        "shadow_decision_receipts_count": 6600.0
+      },
+      "C": {
+        "gate_interventions_shadow": 203.5,
+        "wasted_green_on_blocked_exit_seconds": 114.7,
+        "one_step_avoided_seconds": 1.9,
+        "shadow_decision_receipts_count": 6600.0
+      }
+    },
+    "bottleneck": {
+      "A": {
+        "gate_interventions_shadow": 3488.0,
+        "wasted_green_on_blocked_exit_seconds": 1185.7,
+        "one_step_avoided_seconds": 1074.7,
+        "shadow_decision_receipts_count": 6600.0
+      },
+      "C": {
+        "gate_interventions_shadow": 4292.8,
+        "wasted_green_on_blocked_exit_seconds": 2731.5,
+        "one_step_avoided_seconds": 1837.9,
+        "shadow_decision_receipts_count": 6600.0
+      }
+    },
+    "surge": {
+      "A": {
+        "gate_interventions_shadow": 2145.0,
+        "wasted_green_on_blocked_exit_seconds": 770.3,
+        "one_step_avoided_seconds": 702.1,
+        "shadow_decision_receipts_count": 6600.0
+      },
+      "C": {
+        "gate_interventions_shadow": 2274.5,
+        "wasted_green_on_blocked_exit_seconds": 1372.9,
+        "one_step_avoided_seconds": 880.1,
+        "shadow_decision_receipts_count": 6600.0
+      }
+    }
+  }
+}

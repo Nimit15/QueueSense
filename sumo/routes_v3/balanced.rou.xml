@@ -1,0 +1,20 @@
+<routes>
+  <vType id="two_wheeler" length="2" accel="3.2" maxSpeed="14" minGap="1" decel="4.5" />
+  <vType id="three_wheeler" length="2.8" accel="1.9" maxSpeed="11" minGap="1.3" decel="4.5" />
+  <vType id="car" length="4.3" accel="2.6" maxSpeed="15" minGap="2" decel="4.5" />
+  <vType id="bus" length="11" accel="1.3" maxSpeed="12" minGap="2" decel="4.5" />
+  <vType id="ambulance" length="5" accel="3" maxSpeed="18" minGap="1.5" decel="4.5" />
+  <vTypeDistribution id="mix" vTypes="two_wheeler three_wheeler car bus" probabilities="0.42 0.15 0.38 0.05" />
+  <route id="north_1" edges="in_north_1 out_south_1" />
+  <route id="south_1" edges="in_south_1 out_north_1" />
+  <route id="north_2" edges="in_north_2 out_south_2" />
+  <route id="south_2" edges="in_south_2 out_north_2" />
+  <route id="west" edges="in_west art_east_1 art_east_out tail" />
+  <route id="east" edges="in_east art_west_1 out_west" />
+  <flow id="north_1_0" type="mix" route="north_1" begin="0" end="3600" probability="0.18888888888888888" departLane="best" departSpeed="max" />
+  <flow id="south_1_0" type="mix" route="south_1" begin="0" end="3600" probability="0.18888888888888888" departLane="best" departSpeed="max" />
+  <flow id="north_2_0" type="mix" route="north_2" begin="0" end="3600" probability="0.18888888888888888" departLane="best" departSpeed="max" />
+  <flow id="south_2_0" type="mix" route="south_2" begin="0" end="3600" probability="0.18888888888888888" departLane="best" departSpeed="max" />
+  <flow id="west_0" type="mix" route="west" begin="0" end="3600" probability="0.18888888888888888" departLane="best" departSpeed="max" />
+  <flow id="east_0" type="mix" route="east" begin="0" end="3600" probability="0.18888888888888888" departLane="best" departSpeed="max" />
+</routes>

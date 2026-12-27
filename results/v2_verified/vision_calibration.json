@@ -1,0 +1,143 @@
+{
+  "frames": 140,
+  "sources": {
+    "uvh26": 40,
+    "chennai": 20,
+    "indiascene": 20,
+    "cctv": 60
+  },
+  "model": "UVH-26-MV-YOLOv11-S",
+  "backend_mode": "onnx",
+  "timing": "4 CPU threads, 640 square, preprocess through NMS, one warmup per engine, excludes decode and ROI",
+  "pytorch_cpu_ms_per_frame": 183.10868999978993,
+  "onnx_cpu_ms_per_frame": 130.02295499941934,
+  "onnx_fps": 7.69094964811764,
+  "class_breakdown": {
+    "two_wheeler": {
+      "detections": 1608,
+      "default_pcu": 804.0
+    },
+    "three_wheeler": {
+      "detections": 404,
+      "default_pcu": 484.79999999999995
+    },
+    "hatchback": {
+      "detections": 443,
+      "default_pcu": 443.0
+    },
+    "sedan": {
+      "detections": 411,
+      "default_pcu": 411.0
+    },
+    "suv": {
+      "detections": 42,
+      "default_pcu": 42.0
+    },
+    "muv": {
+      "detections": 138,
+      "default_pcu": 138.0
+    },
+    "van": {
+      "detections": 4,
+      "default_pcu": 4.0
+    },
+    "bicycle": {
+      "detections": 4,
+      "default_pcu": 1.6
+    },
+    "lcv": {
+      "detections": 118,
+      "default_pcu": 177.0
+    },
+    "tempo_traveller": {
+      "detections": 6,
+      "default_pcu": 9.0
+    },
+    "mini_bus": {
+      "detections": 0,
+      "default_pcu": 0.0
+    },
+    "bus": {
+      "detections": 37,
+      "default_pcu": 81.4
+    },
+    "truck": {
+      "detections": 46,
+      "default_pcu": 101.2
+    },
+    "others": {
+      "detections": 0,
+      "default_pcu": 0.0
+    }
+  },
+  "detections": 3261,
+  "reference": "UVH-26 MV validation annotation union area in normalized trapezoid, not field congestion labels. Other clean sources timed and counted only. Faults applied to every source.",
+  "exit_polygon": [
+    [
+      0.25,
+      0.35
+    ],
+    [
+      0.75,
+      0.35
+    ],
+    [
+      0.85,
+      0.8
+    ],
+    [
+      0.15,
+      0.8
+    ]
+  ],
+  "blocked_fraction": 0.4,
+  "confusion_truth_by_prediction": {
+    "CLEAR": {
+      "CLEAR": 19,
+      "BLOCKED": 2,
+      "UNKNOWN": 0
+    },
+    "BLOCKED": {
+      "CLEAR": 1,
+      "BLOCKED": 18,
+      "UNKNOWN": 0
+    },
+    "UNKNOWN": {
+      "CLEAR": 0,
+      "BLOCKED": 0,
+      "UNKNOWN": 420
+    }
+  },
+  "classification": {
+    "CLEAR": {
+      "support": 21,
+      "precision": 0.95,
+      "recall": 0.9047619047619048,
+      "f1": 0.926829268292683
+    },
+    "BLOCKED": {
+      "support": 19,
+      "precision": 0.9,
+      "recall": 0.9473684210526315,
+      "f1": 0.9230769230769231
+    },
+    "UNKNOWN": {
+      "support": 420,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "faults": {
+    "blackout": {
+      "UNKNOWN": 140
+    },
+    "blur": {
+      "UNKNOWN": 140
+    },
+    "stale": {
+      "UNKNOWN": 140
+    }
+  },
+  "false_clear_under_fault_rate": 0.0
+}

@@ -1,0 +1,31 @@
+{
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "scenario": "uneven",
+  "duration_s": 1200,
+  "rows": {
+    "normal_fixed": {
+      "mean_wait_s": 29.129325403319946,
+      "box_lock_steps": 40.8,
+      "corridor_throughput_veh": 526.0,
+      "stopped_s": 180.0
+    },
+    "blind_pressure_C": {
+      "mean_wait_s": 32.97188338275015,
+      "box_lock_steps": 31.2,
+      "corridor_throughput_veh": 514.6,
+      "stopped_s": 180.0
+    },
+    "queuesense_v2": {
+      "mean_wait_s": 29.514510928804146,
+      "box_lock_steps": 39.4,
+      "corridor_throughput_veh": 515.4,
+      "stopped_s": 180.0
+    }
+  }
+}
