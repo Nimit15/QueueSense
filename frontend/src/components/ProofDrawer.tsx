@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { X, ShieldCheck } from 'lucide-react'
-import { api, localOverride, useCorridorStore as useStore, type Frame } from '../store/useCorridorStore'
+import {
+  api,
+  localCrash,
+  localOverride,
+  localStop,
+  useCorridorStore as useStore,
+  type Frame,
+} from '../store/useCorridorStore'
 
 function useEvidence() {
   const offline = useStore((s) => s.offline)
@@ -40,18 +47,13 @@ function useEvidence() {
 }
 function Decisions({ frame: f }: { frame: Frame }) {
   const s = f.safety
-  const offline = useStore((s) => s.offline)
   if (!s) return <p>Waiting for the signals…</p>
   const safe = Object.values(f.junctions).every((j) => !j.mmu_trip)
   return (
     <>
       <b className={safe ? 'shield' : 'danger shield'}>
         <ShieldCheck size={18} />
-        {offline
-          ? 'Offline simulation'
-          : safe
-            ? 'Safety Check: No Conflicting Greens'
-            : 'Safety stop in effect'}
+        {safe ? 'Safety Check: No Conflicting Greens' : 'Safety stop in effect'}
       </b>
       {Object.entries(f.junctions).map(([id, j]) => {
         const green = j.phase.endsWith('GREEN')
@@ -200,7 +202,12 @@ function Operations({ frame: f }: { frame: Frame }) {
   const [error, fail] = useState(false)
   const safe = f.kpis?.watchdog_fallback
   async function send(action?: string, phase?: string) {
-    if (offline) return localOverride(phase ?? (action === 'ALL_RED_HOLD' ? 'ALL_RED' : null))
+    if (offline) {
+      if (action === 'system-stop') return localStop(true)
+      if (action === 'system-restore') return localStop(false)
+      if (!action) return localCrash()
+      return localOverride(phase ?? (action === 'ALL_RED_HOLD' ? 'ALL_RED' : null))
+    }
     set(true)
     fail(false)
     try {
@@ -225,32 +232,31 @@ function Operations({ frame: f }: { frame: Frame }) {
   ]
   return (
     <>
-      {offline ? (
-        <p>Camera checks need a live connection.</p>
-      ) : (
-        <>
-          {' '}
-          <h3>Safety tests</h3>
-          <section>
-            <p>Test the backup timer or stop both intersections. Full stop resumes the simulation to clear traffic.</p>
-            <div className="police">
-            <button
-              disabled={busy || f.system_stopped || safe || !f.camera_ok || f.paused || f.weather !== 'clear'}
-              onClick={() => send()}
-            >
-              Test Auto-Recovery
-            </button>
-            <button disabled={busy || (f.system_stopped && (!f.flashing_amber || !smartReady))}
-              onClick={() => send(f.system_stopped ? 'system-restore' : 'system-stop')}>
-              {f.flashing_amber && smartReady ? 'Restore Smart Mode' : f.system_stopped ? 'Clearing traffic…' : 'Test Full Stop'}
-            </button>
-            </div>
-            {(!f.system_stopped && (safe || f.paused || f.weather !== 'clear')) && (
-              <small>Resume in clear weather with a working camera to test recovery.</small>
-            )}
-          </section>
-        </>
-      )}
+      <h3>Safety tests</h3>
+      <section>
+        <p>Test the backup timer or stop both intersections. Full stop resumes the simulation to clear traffic.</p>
+        <div className="police">
+          <button
+            disabled={busy || f.system_stopped || safe || !f.camera_ok || f.paused || f.weather !== 'clear'}
+            onClick={() => send()}
+          >
+            Test Auto-Recovery
+          </button>
+          <button
+            disabled={busy || (f.system_stopped && (!f.flashing_amber || !smartReady))}
+            onClick={() => send(f.system_stopped ? 'system-restore' : 'system-stop')}
+          >
+            {f.flashing_amber && smartReady
+              ? 'Restore Smart Mode'
+              : f.system_stopped
+                ? 'Clearing traffic…'
+                : 'Test Full Stop'}
+          </button>
+        </div>
+        {!f.system_stopped && (safe || f.paused || f.weather !== 'clear') && (
+          <small>Resume in clear weather with a working camera to test recovery.</small>
+        )}
+      </section>
       <h3>Officer controls</h3>
       <p>The lights still turn yellow and then red before traffic moves.</p>
       <fieldset disabled={busy || f.system_stopped || !f.kpis} className="police">
@@ -269,7 +275,7 @@ function Operations({ frame: f }: { frame: Frame }) {
       {error && <p role="alert">Command failed. Check the camera and try again.</p>}
       <h3>Safety Activity Log</h3>
       {!log?.length ? (
-        <p>{offline ? 'Live records unavailable.' : log ? 'No events yet.' : 'Waiting for updates…'}</p>
+        <p>{log ? 'No events yet.' : 'Waiting for updates…'}</p>
       ) : (
         <ol>
           {log.map((a) => (

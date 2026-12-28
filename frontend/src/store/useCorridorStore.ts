@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import { create } from 'zustand'
+
 export type Vehicle = {
   id: number
   kind: 'car' | 'two_wheeler' | 'auto' | 'bus' | 'ambulance'
@@ -13,6 +14,7 @@ export type Vehicle = {
   blinker: 'left' | 'right' | null
   stalled: boolean
 }
+
 export type Frame = {
   run_id?: string
   system_stopped?: boolean
@@ -63,6 +65,7 @@ export type Frame = {
     watchdog_fallback: boolean
   }
 }
+
 const empty: Frame = {
   time_s: 0,
   seed: 0,
@@ -74,6 +77,7 @@ const empty: Frame = {
   junctions: {},
   receipts: {},
 }
+
 export const useCorridorStore = create(() => ({
   theme: (localStorage.getItem('theme') === 'dark' ? 'dark' : 'light') as 'dark' | 'light',
   fuel_saved_ml: null as number | null,
@@ -89,19 +93,33 @@ export const useCorridorStore = create(() => ({
   busy: false,
   error: false,
 }))
+
 export const Pane = createContext<'left' | 'right'>('right')
+
 export function usePane() {
   const side = useContext(Pane)
   return () => useCorridorStore.getState()[side]
 }
+
 export const api = '/api/'
 export type Change = Partial<
   Pick<Frame, 'mode' | 'scenario' | 'weather' | 'paused' | 'camera_lost' | 'broken_bus'>
 > & { reset?: boolean; ambulance?: boolean }
+
 let local: ReturnType<typeof import('./mirror').mirror> | undefined
+
 export function localOverride(phase: string | null) {
   local?.override(phase)
 }
+
+export function localCrash() {
+  local?.crashVision()
+}
+
+export function localStop(stop: boolean) {
+  local?.setStop(stop)
+}
+
 export async function control(body: Change) {
   const store = useCorridorStore
   if (local) return local.control(body)
@@ -121,25 +139,31 @@ export async function control(body: Change) {
     store.setState({ busy: false })
   }
 }
+
 export function connect() {
   let socket: WebSocket | undefined,
     closed = false
-  let retryTimer = 0, delay = 500, connected = false
+  let retryTimer = 0,
+    delay = 500,
+    connected = false
+
   function retry() {
     if (closed) return
     useCorridorStore.setState({ live: false })
     retryTimer = window.setTimeout(open, delay)
     delay = Math.min(delay * 2, 15000)
   }
+
   async function fallback() {
     const { mirror } = await import('./mirror')
     if (!closed && !local) local = mirror(useCorridorStore.setState)
   }
+
   async function open() {
     try {
       // Static hosts also serve the index, without the live server's header.
       const res = await fetch('/', { method: 'HEAD', signal: AbortSignal.timeout(4000) })
-      if (!res.ok) return retry()
+      if (!res.ok) return connected ? retry() : fallback()
       if (res.headers.get('X-QueueSense') !== 'live') return connected ? retry() : fallback()
       connected = true
       if (closed) return
@@ -151,9 +175,11 @@ export function connect() {
       }
       socket.onclose = retry
     } catch {
-      retry()
+      if (connected) return retry()
+      void fallback()
     }
   }
+
   void open()
   return () => {
     closed = true

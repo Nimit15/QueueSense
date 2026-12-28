@@ -79,7 +79,7 @@ function Controls() {
           QueueSense
           <small>
             <i className={live && !safe && !caution ? 'live' : ''} />
-            {!live ? 'Connecting' : caution ? 'Flashing Amber' : safe ? 'Backup Timer' : offline ? 'Offline' : 'Live'}
+            {!live ? 'Connecting' : caution ? 'Flashing Amber' : safe ? 'Backup Timer' : offline ? 'Interactive' : 'Live'}
           </small>
         </span>
       </strong>

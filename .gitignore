@@ -49,3 +49,4 @@ docs/SESSION_HANDOFF.md
 *.ckpt
 *.tflite
 *.weights
+video_pitch_v2/

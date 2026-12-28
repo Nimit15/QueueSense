@@ -11,6 +11,10 @@ export default defineConfig({
       '/ws': { target: 'http://127.0.0.1:8000', ws: true },
     },
   },
+  preview: {
+    headers: {},
+    proxy: {},
+  },
   plugins: [react(), tailwindcss()],
   optimizeDeps: { include: ['three'] },
   resolve: {

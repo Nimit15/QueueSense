@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
-import { api } from '../store/useCorridorStore'
+import { api, useCorridorStore } from '../store/useCorridorStore'
 
 type Detection = { label: string; box: number[]; confidence: number; pcu: number }
 type Sample = {
@@ -67,9 +67,11 @@ function Overlay({ frame: f }: { frame: Sample }) {
   )
 }
 export function CctvPipCard({ close }: { close: () => void }) {
+  const offline = useCorridorStore((s) => s.offline)
   const [sample, set] = useState<Sample>()
   const [error, fail] = useState(false)
   useEffect(() => {
+    if (offline) return
     const controller = new AbortController()
     let timer = 0
     const samples: number[] = []
@@ -100,7 +102,7 @@ export function CctvPipCard({ close }: { close: () => void }) {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [])
+  }, [offline])
 
   const n = sample?.exit_box_occupancy
   return (
@@ -111,7 +113,9 @@ export function CctvPipCard({ close }: { close: () => void }) {
           <X />
         </button>
       </header>
-      {error ? (
+      {offline ? (
+        <p>Live CCTV feed is available when connected to the FastAPI backend.</p>
+      ) : error ? (
         <p>Camera unavailable. Retrying…</p>
       ) : !sample ? (
         <p>Opening camera…</p>
