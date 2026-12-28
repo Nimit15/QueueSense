@@ -46,16 +46,30 @@ function Active({ id }: { id: string }) {
   )
 }
 function Controls() {
-  const caution = useStore((s) => (s.mode === 'normal_fixed' && !s.split ? s.left : s.right).flashing_amber)
-  const safe = useStore((s) => {
-    const f = !s.split && s.mode === 'normal_fixed' ? s.left : s.right
-    return f.kpis?.watchdog_fallback
-  })
+  const caution = useStore((s) => s.right.flashing_amber)
+  const safe = useStore((s) => s.right.kpis?.watchdog_fallback)
   const offline = useStore((s) => s.offline)
   const live = useStore((s) => s.live),
     mode = useStore((s) => s.mode),
     split = useStore((s) => s.split),
     busy = useStore((s) => s.busy)
+  const singleFixed = !split && mode === 'normal_fixed'
+  const statusLabel = !live
+    ? 'Connecting'
+    : split
+      ? offline
+        ? 'Interactive'
+        : 'Live'
+      : singleFixed
+        ? 'Normal · Fixed Timer'
+        : caution
+          ? 'Flashing Amber'
+          : safe
+            ? 'Backup Timer'
+            : offline
+              ? 'Interactive'
+              : 'Live'
+  const dotLive = live && (split || singleFixed || (!safe && !caution))
   return (
     <div className="glass controls">
       <strong>
@@ -78,8 +92,8 @@ function Controls() {
         <span>
           QueueSense
           <small>
-            <i className={live && !safe && !caution ? 'live' : ''} />
-            {!live ? 'Connecting' : caution ? 'Flashing Amber' : safe ? 'Backup Timer' : offline ? 'Interactive' : 'Live'}
+            <i className={dotLive ? 'live' : ''} />
+            {statusLabel}
           </small>
         </span>
       </strong>
@@ -294,9 +308,20 @@ function Divider() {
 }
 function Compare({ side }: { side: 'left' | 'right' }) {
   const k = useStore((s) => s[side].kpis)
+  const safetyTag = useStore((s) => {
+    if (side !== 'right') return 'Fixed 30s Timer'
+    const f = s.right
+    if (f.flashing_amber) return 'Flashing Amber'
+    if (f.kpis?.watchdog_fallback) return 'Safe Backup Timer'
+    if (f.junctions.J1?.sensor_health === 'PEER_ASSISTED' || f.junctions.J2?.sensor_health === 'PEER_ASSISTED') {
+      return 'Neighbor Assist'
+    }
+    return ''
+  })
   return (
     <span>
       {side === 'left' ? 'Normal Signal' : 'QueueSense Smart'}
+      {safetyTag && <em>{safetyTag}</em>}
       <em>
         Avg Wait {k ? k.avg_wait_s.toFixed(1) + ' s' : '—'} · Passed {k?.cleared_vehicles ?? '—'} · Blocked{' '}
         {k?.box_lock_count ?? '—'}

@@ -42,17 +42,25 @@ def test_transition(mode, scenario, action):
             run(e, 1)
         yellow = e.phase["J1"]
         assert yellow.name.endswith("YELLOW")
-        for remaining in range(5, 0, -1):
+        for remaining in range(3, 0, -1):
             j = e.snapshot()["junctions"]["J1"]
             assert j["phase"] == yellow
             for arm, value in j["amber_countdown_s"].items():
                 assert value == (remaining if arm in yellow.directions else None)
             run(e, 1)
-        for _ in range(2):
-            j = e.snapshot()["junctions"]["J1"]
-            assert j["phase"].endswith("ALL_RED")
+        # Zero-delay empty-box clearance: either instant green or brief protective all-red.
+        j = e.snapshot()["junctions"]["J1"]
+        if j["phase"].endswith("ALL_RED"):
             assert set(j["amber_countdown_s"].values()) == {None}
-            run(e, 1)
+            for _ in range(4):
+                run(e, 0.5)
+                j = e.snapshot()["junctions"]["J1"]
+                if not j["phase"].endswith("ALL_RED"):
+                    break
+        if action == "ALL_RED_HOLD":
+            assert j["phase"].endswith("ALL_RED")
+        else:
+            assert j["phase"].endswith("GREEN") or j["phase"] == "FLASHING_AMBER"
 
 
 @pytest.mark.parametrize("occupied,extensions", [(0, 0), (3, 1), (8, 3)])
@@ -158,3 +166,65 @@ def test_stop_restore_api(monkeypatch, tmp_path):
                 f = ws.receive_json()
         assert f["run_id"] == start["run_id"]
         assert f["alerts"][0]["title"] == "Smart Control Restored"
+
+
+def test_zero_delay_empty_box_clearance():
+    with closing(LiveCorridorEngine("normal_fixed", "normal")) as e:
+        for lane in e.lanes.values():
+            lane.clear()
+        e.next_spawn = dict.fromkeys(e.next_spawn, 10000)
+        run(e, 30)
+        assert e.phase["J1"] == Phase.EW_YELLOW
+        run(e, 3)
+        assert e.phase["J1"] == Phase.NS_GREEN
+
+
+def test_instant_empty_road_gap_out():
+    with closing(LiveCorridorEngine("queuesense_v2", "normal")) as e:
+        e.pedestrians = False
+        for lane in e.lanes.values():
+            lane.clear()
+        e.next_spawn = dict.fromkeys(e.next_spawn, 10000)
+        # Put a single waiting vehicle on side road (north approach to J1) while main road is empty.
+        e.lanes["north", -42, 0].append(e._vehicle("car", -16, 0))
+        e.since["J1"] = e.time - 2.0
+        e._decide()
+        assert e.phase["J1"] == Phase.EW_YELLOW
+        run(e, 3)
+        assert e.phase["J1"] == Phase.NS_GREEN
+
+
+def test_fixed_countdown_normal_only():
+    with (
+        closing(LiveCorridorEngine("normal_fixed", "normal")) as fixed,
+        closing(LiveCorridorEngine("queuesense_v2", "normal")) as smart,
+    ):
+        for j in fixed.snapshot()["junctions"].values():
+            assert j["fixed_countdown_s"] is not None
+            assert 0 < j["fixed_countdown_s"] <= 30
+        for j in smart.snapshot()["junctions"].values():
+            assert j["fixed_countdown_s"] is None
+
+
+@pytest.mark.parametrize("fault", ["camera_lost", "dense_fog"])
+def test_normal_fixed_immune_to_sensor_faults(fault):
+    with (
+        closing(LiveCorridorEngine("normal_fixed", "normal")) as fixed,
+        closing(LiveCorridorEngine("queuesense_v2", "normal")) as smart,
+    ):
+        for e in (fixed, smart):
+            if fault == "camera_lost":
+                e.set_camera_lost(True)
+            else:
+                e.weather = "dense_fog"
+            e._decide()
+        f_snap = fixed.snapshot()
+        assert not f_snap["kpis"]["watchdog_fallback"]
+        for j in f_snap["junctions"].values():
+            assert j["sensor_health"] == "HEALTHY"
+            assert j["safety_mode"] == "FIXED_TIMER"
+        run(smart, 5)
+        s_snap = smart.snapshot()
+        assert s_snap["kpis"]["watchdog_fallback"]
+        for j in s_snap["junctions"].values():
+            assert j["sensor_health"] == "BACKUP"

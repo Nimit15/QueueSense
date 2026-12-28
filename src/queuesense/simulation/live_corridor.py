@@ -3,7 +3,7 @@
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from math import atan2, cos, hypot, pi, sin, sqrt
+from math import atan2, ceil, cos, hypot, pi, sin, sqrt
 from random import Random
 from typing import Literal
 
@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from queuesense.agents.corridor_agent import CorridorCoordinatorAgent
+from queuesense.agents.mmu_guard import SoftwareMMUGuard
 from queuesense.agents.self_healing import SelfHealingSupervisor
 from queuesense.agents.vision_agent import VisionAgent
 from queuesense.controllers.fixed_time import FixedTimeController
@@ -18,6 +19,7 @@ from queuesense.core.config import load_config
 from queuesense.core.incidents import IncidentManager
 from queuesense.core.pcu import queue_pcu
 from queuesense.core.state import DIRECTIONS, DownstreamObservation, Phase
+from queuesense.core.topology import JunctionTopology
 from queuesense.vision.detector import Detection
 from queuesense.vision.health import HealthStatus
 from queuesense.vision.roi import CapacityROI
@@ -30,6 +32,17 @@ Weather = Literal["clear", "rain", "dense_fog"]
 DT = 0.05
 CENTERS = {"J1": -42, "J2": 42}
 BOX, STOP = 7, 11
+# Live corridor zero-delay timing profile (independent of historical SUMO YAML).
+LIVE_FIXED_GREEN_S = 30.0
+LIVE_YELLOW_S = 3.0
+LIVE_ALL_RED_STEP_S = 0.5
+LIVE_MAX_ALL_RED_EXT_S = 2.0
+LIVE_MIN_GREEN_SMART_S = 2.0
+LIVE_MAX_GREEN_SMART_S = 45.0
+LIVE_FAIRNESS_MAX_WAIT_S = 45.0
+LIVE_NEIGHBOR_ASSIST_S = 4.0
+LIVE_APPROACH_DETECT_M = 30.0
+LIVE_WAIT_DETECT_M = 45.0
 # Physical length, model width, acceleration, free speed, standstill gap (SI).
 FLEET = {
     "two_wheeler": (2, 0.8, 3.2, 14, 1),
@@ -221,9 +234,13 @@ class LiveCorridorEngine:
         self.bus_failed = False
         self.pedestrians = pedestrians
         self.camera_lost = False
+        self.camera_lost_since: float | None = None
         self.peer_age_s = 0.0
         self.peer_camera_lost = False
         self.bus_requested = scenario == "stalled_bus"
+        if scenario == "camera_outage":
+            self.camera_lost = True
+            self.camera_lost_since = 0.0
         self.tick = self.cleared = self.locks = self.serial = 0
         self.total_wait = 0
         self.departures = deque()
@@ -240,8 +257,15 @@ class LiveCorridorEngine:
         )
         self.coordinator = CorridorCoordinatorAgent(self.config, fixed)
         self.watches = {j: c.watchdog for j, c in self.coordinator.controllers.items()}
-        for w in self.watches.values():
+        for j, w in self.watches.items():
             w.incidents = self.incidents
+            w.live_mmu_managed = True
+            w.mmu = SoftwareMMUGuard(
+                JunctionTopology.preset(junction_id=j),
+                yellow_s=LIVE_YELLOW_S,
+                all_red_s=0.0,
+                box_aware=True,
+            )
         self.phase = dict.fromkeys(CENTERS, Phase.NS_GREEN)
         self.since = dict.fromkeys(CENTERS, 0)
         if scenario in ("normal", "peak_rush", "stalled_bus", "exit_blocked"):
@@ -250,15 +274,22 @@ class LiveCorridorEngine:
             self.phase = dict.fromkeys(CENTERS, initial_phase)
         if scenario == "exit_blocked":
             # The obstruction is observed during an established main-road green.
-            self.since = dict.fromkeys(CENTERS, -self.config.safety.min_green_s)
+            self.since = dict.fromkeys(CENTERS, -LIVE_MIN_GREEN_SMART_S)
         if scenario == "ambulance":
-            self.since["J2"] = -self.config.safety.min_green_s
+            self.since["J2"] = -LIVE_MIN_GREEN_SMART_S
+        self._target_axis = {j: p.green.opposite for j, p in self.phase.items()}
+        self._ext_limit = dict.fromkeys(CENTERS, 0.0)
         self.booting = cold_start
         if cold_start:
             self.phase = dict.fromkeys(CENTERS, Phase.NS_ALL_RED)
             self.since = dict.fromkeys(CENTERS, 0)
             for watch in self.watches.values():
                 watch.booting = True
+        for j, w in self.watches.items():
+            w.last_phase = self.phase[j]
+            w.mmu.apply(w._heads(self.phase[j]), 0.0)
+            if cold_start:
+                w.mmu.flash(0.0)
         self.lanes = {}
         self.pending = {}
         self.next_spawn = {}
@@ -294,7 +325,15 @@ class LiveCorridorEngine:
         self.stopped = self.flash_logged = self.restoring = False
         self._decide()
 
+    def set_camera_lost(self, lost: bool):
+        if lost == self.camera_lost:
+            return
+        self.camera_lost = lost
+        self.camera_lost_since = self.time if lost else None
+
     def set_stop(self, stop):
+        if self.mode == "normal_fixed":
+            return
         self.restore_pending = False
         if stop == self.stopped:
             return
@@ -694,6 +733,209 @@ class LiveCorridorEngine:
         # decision, without advancing the world or shortening any clearance.
         self._decide()
 
+    def _approach_stats(self, j: str, axis: Phase, range_m: float):
+        count = 0
+        max_wait = 0.0
+        for d in axis.directions:
+            s, cars = self._traffic(j, d)
+            stop_line = s - STOP
+            for v in cars:
+                if v.stalled:
+                    continue
+                dist = stop_line - (v.s + v.half)
+                if -2.0 <= dist <= range_m:
+                    count += 1
+                    max_wait = max(max_wait, v.wait)
+        return count, max_wait
+
+    def _peer_assist_active(self) -> bool:
+        if (
+            self.mode != "queuesense_v2"
+            or not self.camera_lost
+            or self.weather == "dense_fog"
+            or self.peer_camera_lost
+            or self.peer_age_s > 3.0
+        ):
+            return False
+        since = self.camera_lost_since if self.camera_lost_since is not None else 0.0
+        return (self.time - since) < LIVE_NEIGHBOR_ASSIST_S
+
+    def _live_backup(self) -> bool:
+        if self.mode != "queuesense_v2":
+            return False
+        if self.weather == "dense_fog":
+            return True
+        if self.camera_lost:
+            return not self._peer_assist_active()
+        return not self.camera_ok
+
+    def _rescue_active(self) -> bool:
+        if self.mode != "queuesense_v2":
+            return False
+        return any(
+            v.kind == "ambulance" and v.s < 52
+            for i in range(3)
+            for v in self.lanes["west", 0, i]
+        )
+
+    def _schedule_live_phase(self, j: str, backup: bool, rescue: bool) -> Phase:
+        p = self.phase[j]
+        w = self.watches[j]
+        elapsed = self.time - self.since[j]
+        g = p.green
+        opp = g.opposite
+        axis = g.name.split("_")[0]
+        yellow = Phase(axis + "_YELLOW")
+        red = Phase(axis + "_ALL_RED")
+
+        if w.mmu.flashing:
+            return red
+
+        # Normal Signal: blind 30s Green -> 3s Yellow -> instant Green (or brief box clear)
+        if self.mode == "normal_fixed":
+            if p == g:
+                if elapsed >= LIVE_FIXED_GREEN_S:
+                    self._target_axis[j] = opp
+                    return yellow
+                return p
+            if p == yellow:
+                if elapsed >= LIVE_YELLOW_S:
+                    if not self.box_occupied(j):
+                        self._ext_limit[j] = 0.0
+                        return opp
+                    self._ext_limit[j] = LIVE_ALL_RED_STEP_S
+                    return red
+                return p
+            # Protective ALL_RED (0.5s increments, max 2.0s)
+            if elapsed >= self._ext_limit[j]:
+                if self.box_occupied(j) and self._ext_limit[j] < LIVE_MAX_ALL_RED_EXT_S:
+                    self._ext_limit[j] = min(
+                        LIVE_MAX_ALL_RED_EXT_S,
+                        self._ext_limit[j] + LIVE_ALL_RED_STEP_S,
+                    )
+                    return p
+                self._ext_limit[j] = 0.0
+                return opp
+            return p
+
+        # QueueSense Smart AI
+        manual_req = self.coordinator.manual.get(j)
+        hold_red = bool(manual_req and manual_req.hold_red) or self.stopped
+        force_target = (
+            manual_req.target if manual_req and not manual_req.hold_red else None
+        )
+
+        if p == g:
+            if self.stopped:
+                self._target_axis[j] = opp
+                return yellow
+            if hold_red:
+                if elapsed >= LIVE_MIN_GREEN_SMART_S:
+                    self._target_axis[j] = opp
+                    return yellow
+                return p
+            if force_target is not None:
+                if force_target != g and elapsed >= LIVE_MIN_GREEN_SMART_S:
+                    self._target_axis[j] = force_target
+                    return yellow
+                return p
+            if backup:
+                if elapsed >= LIVE_FIXED_GREEN_S:
+                    self._target_axis[j] = opp
+                    return yellow
+                return p
+            if rescue:
+                if g != Phase.EW_GREEN and elapsed >= LIVE_MIN_GREEN_SMART_S:
+                    self._target_axis[j] = Phase.EW_GREEN
+                    return yellow
+                return p
+            if self.scenario == "exit_blocked" and g == Phase.EW_GREEN:
+                if elapsed >= LIVE_MIN_GREEN_SMART_S:
+                    self._target_axis[j] = Phase.NS_GREEN
+                    return yellow
+                return p
+
+            active_count, _ = self._approach_stats(j, g, LIVE_APPROACH_DETECT_M)
+            waiting_count, waiting_max_wait = self._approach_stats(
+                j, opp, LIVE_WAIT_DETECT_M
+            )
+
+            # Anti-starvation fairness (<= 45s)
+            if waiting_count > 0 and (
+                waiting_max_wait >= LIVE_FAIRNESS_MAX_WAIT_S - 5.0
+                or elapsed >= LIVE_MAX_GREEN_SMART_S
+            ):
+                self._target_axis[j] = opp
+                return yellow
+
+            # Instant empty-road gap-out after 2.0s anti-flicker floor
+            if (
+                active_count == 0
+                and waiting_count > 0
+                and elapsed >= LIVE_MIN_GREEN_SMART_S
+            ):
+                self._target_axis[j] = opp
+                return yellow
+
+            # Hold active green continuously if perpendicular road is empty
+            if active_count > 0 and waiting_count == 0:
+                return p
+
+            # Both approaches have traffic: smart balancing
+            if active_count > 0 and waiting_count > 0 and self.scenario != "exit_blocked":
+                if waiting_count > active_count + 1 and elapsed >= 8.0:
+                    self._target_axis[j] = opp
+                    return yellow
+                if elapsed >= 18.0:
+                    self._target_axis[j] = opp
+                    return yellow
+            return p
+
+        if p == yellow:
+            if elapsed >= LIVE_YELLOW_S:
+                next_axis = (
+                    force_target
+                    if force_target is not None
+                    else Phase.EW_GREEN
+                    if (rescue or self.restoring)
+                    else self._target_axis.get(j, opp)
+                )
+                if self.stopped or hold_red:
+                    self._ext_limit[j] = LIVE_ALL_RED_STEP_S
+                    self._target_axis[j] = next_axis
+                    return red
+                if not self.box_occupied(j):
+                    # Zero dead delay when box is clear!
+                    self._ext_limit[j] = 0.0
+                    return next_axis
+                self._ext_limit[j] = LIVE_ALL_RED_STEP_S
+                self._target_axis[j] = next_axis
+                return red
+            return p
+
+        # ALL_RED protective clearance (0.5s steps, max 2.0s)
+        if elapsed < self._ext_limit[j]:
+            return p
+        if self.box_occupied(j) and self._ext_limit[j] < LIVE_MAX_ALL_RED_EXT_S:
+            self._ext_limit[j] = min(
+                LIVE_MAX_ALL_RED_EXT_S,
+                self._ext_limit[j] + LIVE_ALL_RED_STEP_S,
+            )
+            return p
+        if self.stopped:
+            w.mmu.flash(self.time)
+            return red
+        if hold_red:
+            return p
+        self._ext_limit[j] = 0.0
+        return (
+            force_target
+            if force_target is not None
+            else Phase.EW_GREEN
+            if (rescue or self.restoring)
+            else self._target_axis.get(j, opp)
+        )
+
     def _decide(self):
         if self.booting and self.time >= self.config.safety.startup_flash_s:
             self.booting = False
@@ -701,51 +943,93 @@ class LiveCorridorEngine:
                 w.booting = False
                 w.mmu.restore(self.time)
                 self.since[j] = self.time
-        self.poll_camera()
+        if self.mode == "normal_fixed":
+            self.camera_ok = True
+        else:
+            self.poll_camera()
         self.states = {j: self._observe(j) for j in CENTERS}
         if self.mode == "normal_fixed":
             self.receipts = {
-                j: c.decide(self.states[j], request=self.coordinator.manual.get(j))
+                j: c.decide(self.states[j], request=None)
                 for j, c in self.coordinator.controllers.items()
             }
         else:
             self.receipts = self.coordinator.step(self.states)
-        for j, r in self.receipts.items():
-            if self.phase[j] != r.applied_phase:
+
+        backup = self._live_backup()
+        rescue = self._rescue_active()
+        peer_assist = self._peer_assist_active()
+        for j in CENTERS:
+            w = self.watches[j]
+            applied = self._schedule_live_phase(j, backup, rescue)
+            if not w.mmu.flashing:
+                w.mmu.apply(w._heads(applied), self.time)
+                if w.mmu.trip:
+                    applied = w.last_phase
+            if self.phase[j] != applied:
                 self.since[j] = self.time
-                self.phase[j] = r.applied_phase
-
-        if not self.stopped and any(w.mmu.locked for w in self.watches.values()):
-            self.set_stop(True)
-        code = None
-        if (
-            self.stopped
-            and not self.flash_logged
-            and all(w.mmu.flashing for w in self.watches.values())
-        ):
-            self.flash_logged = True
-            code = "SYSTEM_STOP"
-        elif self.restoring and all(
-            self.phase[j] == self.phase[j].green for j in self.watches
-        ):
-            self.restoring = False
-            if self.mode == "queuesense_v2" and not any(
-                w.fallback for w in self.watches.values()
-            ):
-                code = "SYSTEM_RESTORE"
-        if code:
-            self.watches["J1"].alert(
-                timestamp_s=self.time,
-                junction_id="Corridor",
-                severity="WARN" if self.stopped else "INFO",
-                fault_code=code,
-                root_cause="System stop" if self.stopped else "Restore requested",
-                auto_fix_action="Clear all approaches",
-                current_safety_mode="FLASHING_AMBER" if self.stopped else self.mode,
+                self.phase[j] = applied
+                w.pedestrian = applied == applied.green and self.pedestrians
+            w.last_phase = applied
+            w.fallback = backup
+            w.peer_assisted = peer_assist
+            w.sensor_health = (
+                "HEALTHY"
+                if self.mode == "normal_fixed"
+                else "BACKUP"
+                if backup
+                else "PEER_ASSISTED"
+                if peer_assist
+                else "HEALTHY"
             )
+            w.extend_until = (
+                self.time + LIVE_ALL_RED_STEP_S
+                if self.mode == "queuesense_v2"
+                and self.phase[j].name.endswith("ALL_RED")
+                and not w.mmu.flashing
+                else 0.0
+            )
+            if j in self.receipts:
+                self.receipts[j] = self.receipts[j].model_copy(
+                    update={
+                        "applied_phase": applied,
+                        "watchdog_fallback": backup,
+                        "sensor_health": w.sensor_health,
+                    }
+                )
 
-        if self.flash_logged and self.restore_pending:
-            self.set_stop(False)
+        if self.mode == "queuesense_v2":
+            if not self.stopped and any(w.mmu.locked for w in self.watches.values()):
+                self.set_stop(True)
+            code = None
+            if (
+                self.stopped
+                and not self.flash_logged
+                and all(w.mmu.flashing for w in self.watches.values())
+            ):
+                self.flash_logged = True
+                code = "SYSTEM_STOP"
+            elif self.restoring and all(
+                self.phase[j] == self.phase[j].green for j in self.watches
+            ):
+                self.restoring = False
+                if not any(w.fallback for w in self.watches.values()):
+                    code = "SYSTEM_RESTORE"
+            if code:
+                self.watches["J1"].alert(
+                    timestamp_s=self.time,
+                    junction_id="Corridor",
+                    severity="WARN" if self.stopped else "INFO",
+                    fault_code=code,
+                    root_cause="System stop" if self.stopped else "Restore requested",
+                    auto_fix_action="Clear all approaches",
+                    current_safety_mode="FLASHING_AMBER"
+                    if self.stopped
+                    else self.mode,
+                )
+
+            if self.flash_logged and self.restore_pending:
+                self.set_stop(False)
 
     @staticmethod
     def _channel(v, lead, sign, others):
@@ -1183,7 +1467,19 @@ class LiveCorridorEngine:
         self.tick += 1
         while self.departures and self.departures[0][0] < self.time - 60:
             self.departures.popleft()
-        if self.tick % 20 == 0:
+        need_transition = any(
+            (
+                self.phase[j].name.endswith("YELLOW")
+                and self.time - self.since[j] >= LIVE_YELLOW_S
+            )
+            or (
+                self.phase[j].name.endswith("ALL_RED")
+                and not self.watches[j].mmu.flashing
+                and self.time - self.since[j] >= self._ext_limit[j]
+            )
+            for j in CENTERS
+        )
+        if self.tick % 10 == 0 or need_transition:
             self._decide()
 
     def _active_vehicles(self):
@@ -1222,57 +1518,103 @@ class LiveCorridorEngine:
 
     def snapshot(self):
         cars = list(self.vehicles())
-        receipts = {j: r.model_dump(mode="json") for j, r in self.receipts.items()}
-        junctions = {
-            j: {
+        is_smart = self.mode == "queuesense_v2"
+        receipts = {
+            j: (
+                r.model_dump(mode="json")
+                if is_smart
+                else {
+                    **r.model_dump(mode="json"),
+                    "regime": "CLEAR",
+                    "watchdog_fallback": False,
+                    "sensor_health": "HEALTHY",
+                    "gate_intervened": False,
+                }
+            )
+            for j, r in self.receipts.items()
+        }
+        junctions = {}
+        for j, state in self.states.items():
+            phase = self.phase[j]
+            elapsed = max(0.0, self.time - self.since[j])
+            is_yellow = phase.name.endswith("YELLOW")
+            is_all_red = phase.name.endswith("ALL_RED")
+            is_green = phase == phase.green
+            amber_cd = {
+                arm: (
+                    max(1, min(int(LIVE_YELLOW_S), ceil(LIVE_YELLOW_S - elapsed)))
+                    if is_yellow and arm in phase.directions
+                    else None
+                )
+                for arm in ("north", "south", "east", "west")
+            }
+            fixed_cd = (
+                None
+                if is_smart
+                else (
+                    max(
+                        1,
+                        min(int(LIVE_FIXED_GREEN_S), ceil(LIVE_FIXED_GREEN_S - elapsed)),
+                    )
+                    if is_green
+                    else max(1, min(int(LIVE_YELLOW_S), ceil(LIVE_YELLOW_S - elapsed)))
+                    if is_yellow
+                    else None
+                )
+            )
+            junctions[j] = {
                 "x": CENTERS[j],
                 "phase": "FLASHING_AMBER"
-                if self.watches[j].mmu.flashing
-                else self.phase[j],
-                "amber_countdown_s": self.watches[j].countdown(
-                    self.phase[j], self.time - self.since[j]
-                ),
-                "clearing_crossing": self.time < self.watches[j].extend_until,
+                if (is_smart and self.watches[j].mmu.flashing)
+                else phase,
+                "fixed_countdown_s": fixed_cd,
+                "amber_countdown_s": amber_cd,
+                "clearing_crossing": is_smart
+                and is_all_red
+                and not self.watches[j].mmu.flashing,
                 "intersection_box_occupied": self.box_occupied(j),
                 "discharge_veh_s": {
                     d: self.coordinator.discharge.get((j, d)) for d in DIRECTIONS
                 },
-                "safety_mode": "FLASHING_AMBER"
+                "safety_mode": "FIXED_TIMER"
+                if not is_smart
+                else "FLASHING_AMBER"
                 if self.watches[j].mmu.flashing
                 else "FIXED_BACKUP"
                 if self.watches[j].fallback
                 else self.watches[j].sensor_health,
-                "elapsed": self.time - self.since[j],
+                "elapsed": elapsed,
                 "pedestrian": self.watches[j].pedestrian
-                and self.time - self.since[j]
+                and elapsed
                 < (
                     self.config.safety.pedestrian_walk_s
                     + self.config.safety.pedestrian_clearance_s
                 ),
-                "crosswalks": self.watches[j].crosswalks(
-                    self.phase[j], self.time - self.since[j]
-                ),
-                "sensor_health": self.watches[j].sensor_health,
+                "crosswalks": self.watches[j].crosswalks(phase, elapsed),
+                "sensor_health": "HEALTHY"
+                if not is_smart
+                else self.watches[j].sensor_health,
                 "mmu_trip": bool(self.watches[j].mmu.trip),
                 "manual": (
-                    "ALL_RED"
-                    if self.coordinator.manual[j].hold_red
-                    else self.coordinator.manual[j].target
-                )
-                if j in self.coordinator.manual
-                else None,
+                    (
+                        "ALL_RED"
+                        if self.coordinator.manual[j].hold_red
+                        else self.coordinator.manual[j].target
+                    )
+                    if (is_smart and j in self.coordinator.manual)
+                    else None
+                ),
                 "box_lock_count": self.box_locks[j],
                 "exit_box_occupancy": {
                     d: o.exit_box_occupancy for d, o in state.downstream.items()
                 },
             }
-            for j, state in self.states.items()
-        }
         leg = self.coordinator.priority_leg or ("J1", "J2", "west")
         agent = self.coordinator.legs[leg]
-        fallback = any(w.fallback for w in self.watches.values())
+        fallback = is_smart and any(w.fallback for w in self.watches.values())
         wave = (
-            not self.stopped
+            is_smart
+            and not self.stopped
             and not self.restoring
             and agent.start is not None
             and not fallback
@@ -1281,12 +1623,16 @@ class LiveCorridorEngine:
         stage = "IDLE"
         if wave:
             stage = "CORRIDOR_CLEAR" if agent.released else "FLUSHING_J2"
-        elif agent.recovery_until and self.time < agent.recovery_until:
+        elif is_smart and agent.recovery_until and self.time < agent.recovery_until:
             stage = "RECOVERY"
-        regime = next(
-            name
-            for name in ("UNKNOWN", "BLOCKED", "ELEVATED_RISK", "CLEAR")
-            if any(r.regime == name for r in self.receipts.values())
+        regime = (
+            "CLEAR"
+            if not is_smart
+            else next(
+                name
+                for name in ("UNKNOWN", "BLOCKED", "ELEVATED_RISK", "CLEAR")
+                if any(r.regime == name for r in self.receipts.values())
+            )
         )
         # Current queue plus all trips completed in the last minute.
         waits = [
@@ -1304,9 +1650,9 @@ class LiveCorridorEngine:
             "exit_box_occupancy_j2": junctions["J2"]["exit_box_occupancy"]["west"],
         }
         return {
-            "system_stopped": self.stopped,
-            "flashing_amber": self.flash_logged or self.booting,
-            "restoring": self.restoring,
+            "system_stopped": self.stopped if is_smart else False,
+            "flashing_amber": (self.flash_logged or self.booting) if is_smart else False,
+            "restoring": self.restoring if is_smart else False,
             "time_s": self.time,
             "mode": self.mode,
             "scenario": self.scenario,
@@ -1315,8 +1661,18 @@ class LiveCorridorEngine:
             "paused": self.paused,
             "vehicles": cars,
             "junctions": junctions,
-            "safety": self.config.safety.model_dump(),
-            "camera_ok": self.camera_ok,
+            "safety": {
+                **self.config.safety.model_dump(),
+                "min_green_s": LIVE_MIN_GREEN_SMART_S,
+                "max_green_s": LIVE_MAX_GREEN_SMART_S,
+                "fixed_green_s": LIVE_FIXED_GREEN_S,
+                "yellow_s": LIVE_YELLOW_S,
+                "all_red_s": 0.0,
+                "all_red_step_s": LIVE_ALL_RED_STEP_S,
+                "max_all_red_extension_s": LIVE_MAX_ALL_RED_EXT_S,
+                "max_wait_fairness_s": LIVE_FAIRNESS_MAX_WAIT_S,
+            },
+            "camera_ok": self.camera_ok if is_smart else True,
             "camera_lost": self.camera_lost,
             "broken_bus": self.bus_requested,
             "stalled_bus": next(
@@ -1326,5 +1682,5 @@ class LiveCorridorEngine:
             "kpis": kpis,
             "receipts": receipts,
             "run_id": self.incidents.run_id,
-            "alerts": self.incidents.current(),
+            "alerts": self.incidents.current() if is_smart else [],
         }

@@ -25,11 +25,12 @@ export function Pedestrians() {
         const along = arm === 'north' || arm === 'south'
         const side = arm === 'north' || arm === 'west' ? -1 : 1
         for (const direction of [-1, 1]) {
-          const at = direction * (walk.crossing ? 7.9 - 15.8 * walk.progress : 7.9)
+          const progress = Number.isFinite(walk.progress) ? Math.max(0, Math.min(1, walk.progress)) : 0
+          const at = direction * (walk.crossing ? 7.9 - 15.8 * progress : 7.9)
           const stripe = side * 8.75 + direction * 0.55
           const x = center + (along ? at : stripe),
             z = along ? stripe : at
-          const step = walk.crossing ? Math.sin(walk.progress * Math.PI * 24) : 0
+          const step = walk.crossing ? Math.sin(progress * Math.PI * 24) : 0
           const y = Math.abs(step) * 0.09 + (Math.abs(at) > 7.2 ? 0.22 : 0.04)
           for (const leg of [-1, 1]) {
             add(

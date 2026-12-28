@@ -5,10 +5,11 @@ import math
 
 
 class SoftwareMMUGuard:
-    def __init__(self, topology, yellow_s=5, all_red_s=2):
+    def __init__(self, topology, yellow_s=5, all_red_s=2, *, box_aware=False):
         self.topology = topology
-        self.yellow = max(5, yellow_s)
-        self.red = max(2, all_red_s)
+        self.box_aware = box_aware
+        self.yellow = yellow_s if box_aware else max(5, yellow_s)
+        self.red = all_red_s if box_aware else max(2, all_red_s)
         self.last = self.since = self.time = self.trip = None
 
         self.locked = self.flashing = False
@@ -65,7 +66,13 @@ class SoftwareMMUGuard:
             if heads != {m: "Y" if v == "G" else "R" for m, v in self.last.items()}:
                 return "skipped yellow"
         elif "Y" in self.last.values():
-            if active or age < self.yellow:
+            if age < self.yellow:
+                return "short yellow or skipped all-red"
+            if active and not (
+                self.box_aware
+                and self.red == 0
+                and all(v in ("G", "R") for v in heads.values())
+            ):
                 return "short yellow or skipped all-red"
         elif age < self.red or "Y" in heads.values():
             return "short all-red or invalid restart"

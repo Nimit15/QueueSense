@@ -3,7 +3,7 @@ import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { Vector3 } from 'three'
 import type { RefObject } from 'react'
 import { ACESFilmicToneMapping, Fog, MathUtils, Group } from 'three'
-import { useState, useLayoutEffect, useRef, memo } from 'react'
+import { useState, useLayoutEffect, useEffect, useRef, memo } from 'react'
 import { Pedestrians } from './Pedestrians'
 import { StaticPass } from './StaticPass'
 import { DaylightLighting } from './DaylightLighting'
@@ -126,6 +126,10 @@ function ProjectEvent({ anchor }: Anchor) {
     const p = point.current
       .set(bus?.x ?? (el.textContent === 'Clearing Ahead' || (el.textContent === 'Clearing Crossing' && frame().junctions.J2?.clearing_crossing) ? 42 : -42), bus ? 3.6 : 6, bus?.z ?? 0)
       .project(camera)
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+      el.style.visibility = 'hidden'
+      return
+    }
     const split = useCorridorStore.getState().split
     const mobile = window.innerWidth < 768
     const stacked = mobile && split && window.innerHeight > window.innerWidth
@@ -154,24 +158,29 @@ function ProjectEvent({ anchor }: Anchor) {
 }
 function EventChip({ side, anchor }: Anchor & { side: 'left' | 'right' }) {
   const event = useCorridorStore((s) => {
-    const { kpis, receipts, junctions } = s[side]
+    const f = s[side]
+    const isSmart = f.mode === 'queuesense_v2'
+    if (!isSmart) {
+      return f.stalled_bus ? 'Broken Bus' : ''
+    }
+    const { kpis, receipts, junctions } = f
     if (junctions.J1?.phase === 'FLASHING_AMBER' || junctions.J2?.phase === 'FLASHING_AMBER') return 'Caution · Flashing Amber'
     if (junctions.J1?.clearing_crossing || junctions.J2?.clearing_crossing) return 'Clearing Crossing'
-    if (s[side].system_stopped || s[side].restoring) return 'Clearing traffic'
+    if (f.system_stopped || f.restoring) return 'Clearing traffic'
     if (kpis?.watchdog_fallback) return 'Safe Backup Timer'
-
+    if (junctions.J1?.sensor_health === 'PEER_ASSISTED' || junctions.J2?.sensor_health === 'PEER_ASSISTED') return 'Neighbor Assist'
     if (kpis?.emergency_stage === 'FLUSHING_J2') return 'Clearing Ahead'
     if (kpis?.emergency_stage === 'CORRIDOR_CLEAR') return 'Green Path Open'
-    if (s[side].stalled_bus) return 'Broken Bus · Rerouting'
+    if (f.stalled_bus) return 'Broken Bus · Rerouting'
     if (kpis?.emergency_stage === 'RECOVERY') return 'Resuming Normal'
-    if (receipts.J1?.regime === 'BLOCKED' && junctions.J1.phase !== 'EW_GREEN' && !junctions.J1.manual)
+    if (receipts.J1?.regime === 'BLOCKED' && junctions.J1?.phase !== 'EW_GREEN' && !junctions.J1?.manual)
       return 'Road Full · Holding'
     return ''
   })
   return (
     <strong
       ref={anchor}
-      className={'event ' + (event.startsWith('Road') ? 'gate' : /^(Safe|Caution|Clearing Crossing)/.test(event) ? 'safe' : '')}
+      className={'event ' + (event.startsWith('Road') ? 'gate' : /^(Safe|Caution|Clearing Crossing|Neighbor)/.test(event) ? 'safe' : '')}
     >
       {event}
     </strong>
@@ -187,6 +196,11 @@ export const CorridorScene = memo(function CorridorScene({
   const night = useCorridorStore((s) => s.theme === 'dark')
   const [lost, setLost] = useState(false)
   const anchor = useRef<HTMLElement>(null)
+  const cleanupRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => {
+    cleanupRef.current?.()
+    cleanupRef.current = null
+  }, [])
   return (
     <section
       className="pane"
@@ -194,12 +208,19 @@ export const CorridorScene = memo(function CorridorScene({
     >
       <Canvas
         onCreated={({ gl }) => {
+          cleanupRef.current?.()
           const canvas = gl.domElement
-          canvas.addEventListener('webglcontextlost', (event) => {
+          const onLost = (event: Event) => {
             event.preventDefault()
             setLost(true)
-          })
-          canvas.addEventListener('webglcontextrestored', () => setLost(false))
+          }
+          const onRestored = () => setLost(false)
+          canvas.addEventListener('webglcontextlost', onLost)
+          canvas.addEventListener('webglcontextrestored', onRestored)
+          cleanupRef.current = () => {
+            canvas.removeEventListener('webglcontextlost', onLost)
+            canvas.removeEventListener('webglcontextrestored', onRestored)
+          }
         }}
         scene={{ environmentIntensity: 0.35 }}
         orthographic

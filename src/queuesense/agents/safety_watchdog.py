@@ -20,6 +20,7 @@ class SafetyWatchdogAgent:
         self.extend_until = 0
         self.stop_requested = False
         self.booting = False
+        self.live_mmu_managed = False
         self.mmu = self.signal_plan = self.topology = None
         self.incidents = None
         self.isolated = set()
@@ -234,6 +235,17 @@ class SafetyWatchdogAgent:
             applied = self.last_phase
         self.last_elapsed = elapsed
         # A locked interlock owns the output until explicit restoration.
+        if self.live_mmu_managed:
+            self.last_phase = applied
+            mask = int(applied != Phase.NS_GREEN) | (int(applied != Phase.EW_GREEN) << 1)
+            telemetry = CDACTelemetry(
+                stage_hold=applied == p,
+                force_off_mask=mask,
+                heartbeat=self.beat,
+                interlock_status=applied,
+                fallback_active=self.fallback,
+            )
+            return applied, reason, telemetry
         if self.mmu.flashing:
             applied = red
         elif invalid_request and not self.fallback and not self.stop_requested:

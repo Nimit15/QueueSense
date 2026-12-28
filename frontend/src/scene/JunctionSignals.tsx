@@ -50,6 +50,33 @@ const digits = Array.from({ length: 5 }, (_, i) => {
   return texture
 })
 
+const fixedDigitCache = new Map<string, CanvasTexture>()
+function getFixedDigitTexture(value: number, phaseColor: 'green' | 'amber' | 'red') {
+  const clamped = Math.max(1, Math.min(99, Math.ceil(value)))
+  const key = `${clamped}-${phaseColor}`
+  let tex = fixedDigitCache.get(key)
+  if (tex) return tex
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 96
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#142733'
+  ctx.beginPath()
+  ctx.roundRect(6, 6, 84, 84, 22)
+  ctx.fill()
+  ctx.lineWidth = 5
+  ctx.strokeStyle = phaseColor === 'green' ? '#16ed99' : phaseColor === 'amber' ? '#ffbd46' : '#ff615b'
+  ctx.stroke()
+  ctx.fillStyle = phaseColor === 'green' ? '#8cffcf' : phaseColor === 'amber' ? '#ffe09b' : '#ffaaa6'
+  ctx.font = 'bold 54px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(String(clamped), 48, 51)
+  tex = new CanvasTexture(canvas)
+  tex.colorSpace = SRGBColorSpace
+  fixedDigitCache.set(key, tex)
+  return tex
+}
+
 function Head({ id, index }: { id: string; index: number }) {
   const frame = usePane()
   const night = useCorridorStore((s) => s.theme === 'dark')
@@ -60,26 +87,44 @@ function Head({ id, index }: { id: string; index: number }) {
   const halo = useRef<Sprite>(null!)
   const bulbs = useRef<MeshBasicMaterial[]>([])
   useFrame((_) => {
-    const junction = frame().junctions[id]
+    const f = frame()
+    const isSmart = f.mode === 'queuesense_v2'
+    const isFixed = f.mode === 'normal_fixed'
+    const junction = f.junctions[id]
     const phase = junction?.phase
-    const remaining = junction?.amber_countdown_s?.[dir]
-    digit.current.visible = !!remaining
-    if (remaining) digit.current.material.map = digits[remaining - 1]
-    const active = phase === 'FLASHING_AMBER' ? (frame().time_s % 1 < 0.5 ? 1 : -1) : !phase
-      ? -1
-      : phase.startsWith(index % 2 ? 'NS' : 'EW') && !phase.endsWith('RED')
-        ? phase.endsWith('GREEN')
-          ? 2
-          : 1
-        : 0
+    const active =
+      isSmart && phase === 'FLASHING_AMBER'
+        ? (f.time_s % 1 < 0.5 ? 1 : -1)
+        : !phase || phase === 'FLASHING_AMBER'
+          ? -1
+          : phase.startsWith(index % 2 ? 'NS' : 'EW') && !phase.endsWith('RED')
+            ? phase.endsWith('GREEN')
+              ? 2
+              : 1
+            : 0
+    if (isSmart) {
+      const remaining = junction?.amber_countdown_s?.[dir]
+      digit.current.visible = !!remaining
+      if (remaining) {
+        digit.current.material.map = digits[Math.max(0, Math.min(digits.length - 1, Math.ceil(remaining) - 1))]
+      }
+    } else if (isFixed && junction?.fixed_countdown_s != null && junction.fixed_countdown_s > 0 && active >= 0) {
+      const phaseColor = active === 2 ? 'green' : active === 1 ? 'amber' : 'red'
+      digit.current.visible = true
+      digit.current.material.map = getFixedDigitTexture(junction.fixed_countdown_s, phaseColor)
+    } else {
+      digit.current.visible = false
+    }
     halo.current.visible = active === 1
     bulbs.current.forEach((m, i) => m.color.set(i === active ? colors[i] : '#414c54'))
     pool.current.visible = night && active >= 0
     if (active >= 0) pool.current.color.set(colors[active])
-    const n = junction?.exit_box_occupancy[dir]
-    strip.current.visible = n != null && n >= 0.6
-    strip.current.color.copy(n != null && n >= 0.75 ? coral : amber)
-    strip.current.opacity = n != null && n >= 0.75 ? 0.84 : 0.32
+    const n = isSmart ? junction?.exit_box_occupancy[dir] : null
+    strip.current.visible = isSmart && n != null && n >= 0.6
+    if (strip.current.visible && n != null) {
+      strip.current.color.copy(n >= 0.75 ? coral : amber)
+      strip.current.opacity = n >= 0.75 ? 0.84 : 0.32
+    }
   })
   return (
     <group rotation-y={(index * Math.PI) / 2}>
@@ -152,9 +197,10 @@ export function JunctionSignals() {
   const wave = useRef<Group>(null!),
     pulse = useRef<MeshBasicMaterial>(null!)
   useFrame(() => {
-    const { kpis, time_s } = frame()
+    const { kpis, time_s, mode } = frame()
     wave.current.visible =
-      kpis?.emergency_stage === 'CORRIDOR_CLEAR' || kpis?.emergency_stage === 'FLUSHING_J2'
+      mode === 'queuesense_v2' &&
+      (kpis?.emergency_stage === 'CORRIDOR_CLEAR' || kpis?.emergency_stage === 'FLUSHING_J2')
     pulse.current.opacity = 0.44 + 0.09 * Math.sin(time_s * 4)
     wave.current.children[1].position.x = (time_s * 8) % 7
   })

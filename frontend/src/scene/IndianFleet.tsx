@@ -109,21 +109,30 @@ export function IndianFleet() {
       b.time = t
     }
     // Play a full tick over its measured duration. At 20 Hz this trails by one tick.
-    const blend = paused ? 1 : Math.min(1, (now - b.received) / b.interval)
+    const blend = paused ? 1 : Math.max(0, Math.min(1, (now - b.received) / b.interval))
     const light = lamps.current,
       cone = beams.current
     light.count = cone.count = 0
     hazard.current.visible = beacon.current.visible = false
     for (const shape of shapes) meshes.current[shape].count = 0
     for (const v of vehicles) {
-      const old = b.previous.get(v.id) ?? v
+      if (!Number.isFinite(v.x) || !Number.isFinite(v.z) || !Number.isFinite(v.heading)) continue
+      const prev = b.previous.get(v.id)
+      const old =
+        prev && Number.isFinite(prev.x) && Number.isFinite(prev.z) && Number.isFinite(prev.heading)
+          ? prev
+          : v
+      const distSq = (v.x - old.x) ** 2 + (v.z - old.z) ** 2
+      const safeBlend = distSq > 36 ? 1 : blend
       const yaw = v.heading - old.heading
-      root.position.set(old.x + (v.x - old.x) * blend, 0, old.z + (v.z - old.z) * blend)
-      const a = old.acceleration + (v.acceleration - old.acceleration) * blend
+      root.position.set(old.x + (v.x - old.x) * safeBlend, 0, old.z + (v.z - old.z) * safeBlend)
+      const rawA = Number.isFinite(v.acceleration) ? v.acceleration : 0
+      const oldA = Number.isFinite(old.acceleration) ? old.acceleration : rawA
+      const a = oldA + (rawA - oldA) * safeBlend
       root.rotation.set(
         0,
-        old.heading + Math.atan2(Math.sin(yaw), Math.cos(yaw)) * blend,
-        Math.max(-0.026, Math.min(0.018, a * 0.005)),
+        old.heading + Math.atan2(Math.sin(yaw), Math.cos(yaw)) * safeBlend,
+        Math.max(-0.022, Math.min(0.016, a * 0.004)),
       )
       root.updateMatrix()
       for (const sign of [-1, 1]) {
@@ -182,8 +191,9 @@ export function IndianFleet() {
     light.instanceMatrix.needsUpdate = cone.instanceMatrix.needsUpdate = true
     if (light.instanceColor) light.instanceColor.needsUpdate = true
     const material = cone.material as MeshBasicMaterial
+    const safeDelta = Math.min(0.2, Math.max(0, delta))
     material.opacity +=
-      ((night ? 0.86 : weather === 'dense_fog' ? 0.34 : 0.22) - material.opacity) * (1 - Math.exp(-6 * delta))
+      ((night ? 0.86 : weather === 'dense_fog' ? 0.34 : 0.22) - material.opacity) * (1 - Math.exp(-6 * safeDelta))
     for (const shape of shapes) {
       const m = meshes.current[shape]
       m.instanceMatrix.needsUpdate = true

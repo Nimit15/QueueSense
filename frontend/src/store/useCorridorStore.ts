@@ -38,6 +38,7 @@ export type Frame = {
     {
       phase: string
       elapsed: number
+      fixed_countdown_s?: number | null
       amber_countdown_s?: Record<string, number | null>
       clearing_crossing?: boolean
       pedestrian: boolean
@@ -171,7 +172,12 @@ export function connect() {
       socket = new WebSocket(protocol + '//' + window.location.host + '/ws/corridor?view=split')
       socket.onmessage = (event) => {
         delay = 500
-        if (!closed) useCorridorStore.setState({ ...JSON.parse(event.data), live: true, offline: false })
+        if (closed) return
+        try {
+          useCorridorStore.setState({ ...JSON.parse(event.data), live: true, offline: false })
+        } catch {
+          // Ignore malformed frames rather than crashing the view.
+        }
       }
       socket.onclose = retry
     } catch {

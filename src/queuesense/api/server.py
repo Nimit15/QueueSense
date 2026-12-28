@@ -93,7 +93,7 @@ class DualCorridorManager:
                 supervised=True,
                 cold_start=old is None and not options,
                 transport=transport,
-                db_path=DATABASE if m == mode else ":memory:",
+                db_path=DATABASE if m == "queuesense_v2" else ":memory:",
             )
 
             seconds = WARMUP_SECONDS.get(self.engines[m].scenario, 3)
@@ -215,7 +215,7 @@ async def control(change: Control):
         refresh = engine.weather != options["weather"]
         engine.weather = options["weather"]
         if change.camera_lost is not None:
-            engine.camera_lost = change.camera_lost
+            engine.set_camera_lost(change.camera_lost)
             refresh = True
         if change.broken_bus is not None:
             engine.set_bus(change.broken_bus)
@@ -230,38 +230,35 @@ async def control(change: Control):
 
 @app.post("/api/fault/system-stop")
 async def stop():
-    for engine in app.state.stream.engines.values():
-        engine.set_stop(True)
-    return await state()
+    smart = app.state.stream.engines["queuesense_v2"]
+    smart.set_stop(True)
+    return smart.snapshot()
 
 
 @app.post("/api/fault/system-restore")
 async def restore():
     stream = app.state.stream
-    if not stream.engine.flash_logged or not stream.engines["queuesense_v2"].flash_logged:
+    smart = stream.engines["queuesense_v2"]
+    if not smart.flash_logged:
         raise HTTPException(409, "Wait for flashing amber before restoring")
-    for engine in stream.engines.values():
-        if engine.flash_logged:
-            engine.set_stop(False)
-        elif engine.stopped:
-            engine.restore_pending = True
+    smart.set_stop(False)
     stream.mode = "queuesense_v2"
-    return await state()
+    return smart.snapshot()
 
 
 @app.post("/api/fault/vision-crash")
 async def crash():
-    e = app.state.stream.engine
+    e = app.state.stream.engines["queuesense_v2"]
     worker = e.supervisor.worker
     if worker is None or not e.camera_ok:
         raise HTTPException(409, "No active camera worker")
     e.crash_vision()
-    return await state()
+    return e.snapshot()
 
 
 @app.post("/api/police-override")
 async def override(command: Override):
-    e = app.state.stream.engine
+    e = app.state.stream.engines["queuesense_v2"]
     try:
         e.coordinator.override(
             command.action,
@@ -271,7 +268,7 @@ async def override(command: Override):
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return await state()
+    return e.snapshot()
 
 
 @app.get("/api/benchmarks")

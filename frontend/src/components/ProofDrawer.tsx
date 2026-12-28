@@ -70,7 +70,7 @@ function Decisions({ frame: f }: { frame: Frame }) {
             ? 'The backup timer is running.'
             : j.sensor_health === 'PEER_ASSISTED'
               ? 'Intersection 2 is sharing its camera view.'
-              : f.receipts[id].regime === 'BLOCKED' && j.phase === 'NS_GREEN'
+              : f.receipts[id]?.regime === 'BLOCKED' && j.phase === 'NS_GREEN'
                 ? 'Main Road stays red because the road ahead is full.'
                 : j.pedestrian
                   ? 'People have time to cross.'
@@ -184,7 +184,7 @@ function Proof() {
         <p>SUMO {runs || '—'}-run matrix · Training bottleneck, S vs C</p>
         <p>IISc UVH-26 ONNX · {v?.frames ?? '—'} frames</p>
         <p>ONNX CPU · {v?.onnx_cpu_ms_per_frame?.toFixed(1) ?? '—'} ms per frame</p>
-        <p>Stalled bus · {data.stalled_bus_summary?.rows.queuesense_v2.mean_wait_s.toFixed(1) ?? '—'} s mean wait</p>
+        <p>Stalled bus · {data.stalled_bus_summary?.rows?.queuesense_v2?.mean_wait_s?.toFixed(1) ?? '—'} s mean wait</p>
         {data.weather_resilience && (
           <p>Whiteout · {(100 * data.weather_resilience.false_clear_under_whiteout).toFixed(1)}% false clears across {data.weather_resilience.frames} frames</p>
         )}
@@ -228,7 +228,7 @@ function Operations({ frame: f }: { frame: Frame }) {
     ['Main Road Green', 'FORCE_PHASE', 'EW_GREEN'],
     ['Side Road Green', 'FORCE_PHASE', 'NS_GREEN'],
     ['Hold All Red', 'ALL_RED_HOLD'],
-    [f.mode === 'normal_fixed' ? 'Back to Normal' : 'Back to Smart Mode', 'RELEASE_TO_AUTO'],
+    ['Back to Smart Mode', 'RELEASE_TO_AUTO'],
   ]
   return (
     <>
@@ -264,7 +264,7 @@ function Operations({ frame: f }: { frame: Frame }) {
           <button
             key={name}
             aria-pressed={
-              !!f.kpis && f.junctions.J1.manual === (phase ?? (action === 'ALL_RED_HOLD' ? 'ALL_RED' : null))
+              !!f.kpis && f.junctions.J1?.manual === (phase ?? (action === 'ALL_RED_HOLD' ? 'ALL_RED' : null))
             }
             onClick={() => send(action, phase)}
           >
@@ -298,7 +298,8 @@ export function ProofDrawer({ close }: { close: () => void }) {
   const mobile = window.matchMedia('(max-width:767px)').matches
   const away = mobile ? { y: '110%' } : { x: '110%' }
   const [tab, select] = useState(0)
-  const frame = useStore((s) => (s.mode === 'normal_fixed' ? s.left : s.right))
+  // Always bind strictly to QueueSense Smart so safety tests/overrides never mutate Normal Signal.
+  const frame = useStore((s) => s.right)
   return (
     <motion.aside
       aria-label="System Details"
@@ -327,7 +328,7 @@ export function ProofDrawer({ close }: { close: () => void }) {
         ) : tab === 1 ? (
           <Proof />
         ) : (
-          <Operations key={frame.run_id} frame={frame} />
+          <Operations key={frame.run_id ?? 'init'} frame={frame} />
         )}
       </div>
     </motion.aside>

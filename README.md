@@ -2,7 +2,7 @@
 
 # QueueSense
 
-Adaptive traffic signals for Indian intersections that check for open space beyond the crossing before releasing a queue.
+Smart traffic light software for Indian roads — uses existing street cameras to clear empty-road delays, stop crossing blockages, speed up ambulances, and stay safe in fog or outages.
 
 [![CI](https://github.com/Nimit15/QueueSense/actions/workflows/ci.yml/badge.svg)](https://github.com/Nimit15/QueueSense/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-35658a)
@@ -11,7 +11,7 @@ Adaptive traffic signals for Indian intersections that check for open space beyo
 ![IRC:93 & SP:88](https://img.shields.io/badge/IRC%3A93_%26_SP%3A88-reference-755220)
 [![License MIT](https://img.shields.io/badge/License-MIT-09624f)](LICENSE)
 
-[Overview](#overview) · [Safety](#safety) · [Benchmarks](#benchmarks) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Deploy](#deploy)
+[Live Demo](https://queuesense-nine.vercel.app/) · [Overview](#overview) · [Safety](#safety) · [Benchmarks](#benchmarks) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Deploy](#deploy)
 
 </div>
 
@@ -28,54 +28,85 @@ Adaptive traffic signals for Indian intersections that check for open space beyo
 
 ## Overview
 
-At rush hour in Noida and South Delhi, a green light can send a line of cars into a junction with nowhere to go. When the side road gets its turn, a bus is still stopped across the yellow box and both queues lose a cycle.
+QueueSense is adaptive traffic signal software designed to run on the pole cameras cities already own. Instead of relying on buried road loops or fixed countdown clocks, it watches both the waiting queue and the open space beyond the crossing — giving green time only when traffic can actually move through.
 
-QueueSense asks a second question after counting waiting PCUs: can the receiving road ahead absorb the next few vehicles? The interactive 3D corridor lets you compare fixed timing and QueueSense side by side under identical demand across clear skies, monsoon rain, night glare, dense fog, blocked exits, stalled buses, camera faults, and ambulance priority runs.
+Open the [interactive 3D corridor](https://queuesense-nine.vercel.app/) to put QueueSense side by side against a standard **30 s fixed-time signal** under identical traffic. You can switch weather, trigger a road blockage, stall a bus, knock out a camera, or dispatch an ambulance and watch how both controllers respond in real time.
+
+### Why QueueSense Exists
+
+Anyone who drives through Noida, Delhi, or Bengaluru at rush hour knows the two ways a dumb timer fails:
+
+- **Empty-road delays.** A fixed `30 s` light stays green on an empty approach while a full lane sits idle on the cross-street.
+- **Box lock at the crossing.** Even when a road is backed up to the next junction, a timer releases more vehicles into the yellow box. When the light changes, a bus or auto-rickshaw is stranded across the center, and neither direction can move for the rest of the cycle.
+
+QueueSense checks for both conditions before changing a light. If the active road clears out, it yields immediately after a short safety floor. If the road ahead is full, it holds traffic behind the stop-line so the crossing stays open.
+
+### How It Works
 
 <table>
 <tr>
 <td width="50%" valign="top">
 <strong>1 · See (Existing Cameras)</strong><br>
-Runs UVH-26 detection on existing pole cameras, weights mixed Indian traffic by IRC:106 PCU, monitors frame health, and applies CLAHE/gamma enhancement in moderate haze, rain, and low light.
+Reads traffic from standard junction cameras, weights mixed Indian vehicles accurately (two-wheelers, autos, cars, and buses), checks camera health continuously, and enhances dark, hazy, or rainy frames automatically.
 </td>
 <td width="50%" valign="top">
-<strong>2 · Decide (Dual-Zone Lookahead)</strong><br>
-Evaluates both immediate exit-box occupancy and downstream link occupancy over a 4.0 s forecast horizon using smoothed outflow rates before releasing a green movement.
+<strong>2 · Decide (Open-Space Lookahead)</strong><br>
+Before turning a light green, QueueSense checks if the exit box and downstream road can actually take more vehicles over the next 4 seconds. When a green lane empties out while a cross-street is waiting, it gaps out immediately after a brief <code>2.0 s</code> anti-flicker floor.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<strong>3 · Protect (Safety Interlock)</strong><br>
-Every command passes through a watchdog and software malfunction management unit (MMU) checking conflict rows, 5 s amber countdowns, pedestrian clearance, and dynamic all-red extensions.
+<strong>3 · Protect (Zero-Delay Box Safety)</strong><br>
+Every change passes through a software safety guard that forbids conflicting greens and runs a crisp <code>3.0 s</code> amber countdown (<code>3..2..1</code>). When the crossing box is empty, traffic releases immediately with zero dead delay. If a late vehicle is still inside, protective all-red holds briefly until it clears.
 </td>
 <td width="50%" valign="top">
 <strong>4 · Prove (Receipts & Replay)</strong><br>
-Records immutable decision receipts and incident logs in SQLite, supports counterfactual shadow replay, and passes all 8/8 checks on the physical SUMO v3 readiness passport.
+Every signal decision and safety event is recorded with a clear audit trail for shadow replay and inspection. In Split Compare, the Normal Signal pane runs an independent <code>30 s</code> fixed timer while QueueSense runs strictly in its own lane — no leaked badges, no shared state.
 </td>
 </tr>
 </table>
 
+### Built for Indian Roads
+
+- **Mixed-traffic aware:** Treats a motorbike, an auto-rickshaw, a sedan, and a city bus differently when measuring real queue load.
+- **Stops yellow-box spillback:** Holds releasing traffic back when the exit lane is jammed so cross-streets keep flowing instead of gridlocking.
+- **Clears a path for ambulances:** Flushes the downstream junction first so emergency vehicles get a continuous green corridor without trapping cross-street traffic for minutes.
+- **Handles broken-down buses:** Smoothly guides approaching vehicles around a stalled bus and rebalances green time across both junctions.
+- **Stays safe in fog and outages:** Falls back smoothly from neighbor-camera assistance to a fixed safe backup timer — and if needed, synchronized flashing amber — without leaving junctions dark or conflicted.
+- **No road cutting required:** Built to sit on existing ICCC servers or a compact edge box connected to pole cameras already on the street.
+
+<details>
+<summary>Engineering standards &amp; technical references</summary>
+
+- **Traffic &amp; safety references:** `IRC:93` (signal design &amp; amber/clearance principles), `IRC:106` (PCU weights for mixed Indian traffic), `SP:88` (road safety engineering), and `NEMA TS2` conflict-monitoring concepts.
+- **Simulation &amp; validation:** Eclipse `SUMO` (multi-seed, multi-scenario benchmarks plus physical v3 readiness passport) alongside the live 20 Hz 3D corridor simulator.
+- **Vision &amp; edge inference:** `UVH-26` vehicle detection exported to `ONNX` for CPU-friendly edge deployment, with `CLAHE`/gamma image enhancement and frame-health diagnostics.
+- **Auditability:** Append-only decision receipts and incident logs persisted in `SQLite WAL` for replay, inspection, and counterfactual shadow analysis.
+
+</details>
+
 ## Safety
 
-IRC:93, IRC:106, and SP:88 are engineering design references. QueueSense is a simulator; a real processor or power failure requires independent certified hardware protection.
+Engineering standards such as IRC:93, IRC:106, and SP:88 are design references. QueueSense is a software simulator; any real-world deployment requires independent certified hardware protection for processor or power failures.
 
-- **5-second amber countdown.** Ending arms count down `5..4..3..2..1`. Red arms display no countdown.
-- **Dynamic all-red clearance.** After 2.0 s of all-red, a vehicle still inside the crossing box extends all-red up to 3.0 s more, one second at a time.
+- **Crisp 3.0 s amber countdown.** Ending movements show a clear `3..2..1` amber countdown before red. Fixed green/red countdown clocks appear only on the **Normal Signal** (`30 s` fixed timer) comparison pane.
+- **Box-aware zero-delay clearance.** The moment the `3.0 s` amber ends, QueueSense checks the yellow crossing box. If it is clear, the waiting direction gets green immediately (`0.0 s` dead delay). If a late vehicle is still inside the box, protective all-red holds in `0.5 s` steps (up to `2.0 s` max) until the crossing empties.
+- **Instant empty-road gap-out.** In QueueSense, an active green with no waiting or approaching vehicles within `30 m` yields immediately after a minimal `2.0 s` anti-flicker floor whenever a cross-street has traffic waiting.
 - **Pedestrian clearance.** Walk and flashing clearance complete (`7.0 s` + `5.0 s`) before opposing traffic releases.
-- **Emergency downstream flush.** Downstream junction J2 clears first. Detections survive a 1.5 s dropout without losing priority; earlier estimated arrival wins competing requests.
-- **Officer controls.** Open **Details → Manual & Safety** to hold all-red, request a phase, trigger auto-recovery, or test a synchronized full stop.
+- **Emergency downstream flush.** Downstream junction J2 clears first. Detections survive a brief `1.5 s` dropout without losing priority; earlier estimated arrival wins competing requests.
+- **Officer controls.** Open **Details → Manual & Safety** to hold all-red, request a phase, trigger auto-recovery, or test a synchronized full stop. Controls bind strictly to QueueSense so the Normal Signal comparison stays untouched.
 
 ### 3-Tier Fail-Safe
 
 | Tier | Health Mode | Trigger | Behavior | Recovery |
 |---|---|---|---|---|
 | **Tier 1** | `PEER_ASSISTED` | Local link view lost while neighbor shares the same `link_id` | Uses neighbor observation (`age <= 3.0 s`) to stay adaptive | Resumes local view when restored |
-| **Tier 2** | `BACKUP` | Worker crash/hang, dense fog whiteout, or invalid camera data (3 bad frames) | Isolates camera worker and switches to fixed-time backup (`38 s` EW / `38 s` NS) | Auto-recovers after 3 consecutive healthy frames |
-| **Tier 3** | `FLASHING_AMBER` | Simulated full stop or critical software MMU interlock trip | Clears greens through 5 s amber and 2 s all-red (+ up to 3 s extension), then synchronized 1 Hz flashing amber | Explicit restore through all-red first |
+| **Tier 2** | `BACKUP` | Worker crash/hang, dense fog whiteout, or invalid camera data (3 bad frames) | Isolates camera worker and switches to fixed-time backup | Auto-recovers after 3 consecutive healthy frames |
+| **Tier 3** | `FLASHING_AMBER` | Simulated full stop or critical software MMU interlock trip | Clears greens safely through amber and box-aware all-red, then synchronized 1 Hz flashing amber | Explicit restore through all-red first |
 
 ## Benchmarks
 
-Saved [SUMO experiments](results/v2_verified/benchmark_summary.json) (pre-Phase 8) span **360 runs**: six policies, five scenarios, and twelve seeds (`3,600 s` duration, `300 s` warmup). Wait includes unfinished trips departing after warmup; arrivals count completed trips after warmup; one box-lock step is one junction-second; paired deltas use QueueSense minus baseline.
+Saved [SUMO experiments](results/v2_verified/benchmark_summary.json) (historical pre-Phase 8 runs using the original `5 s` amber / `2 s` all-red reference profile) span **360 runs**: six policies, five scenarios, and twelve seeds (`3,600 s` duration, `300 s` warmup). Wait includes unfinished trips departing after warmup; arrivals count completed trips after warmup; one box-lock step is one junction-second; paired deltas use QueueSense minus baseline.
 
 ### Bottleneck · training seeds 42–51
 
@@ -275,6 +306,8 @@ Try **Road Blocked → Compare Side-by-Side**. Keyboard shortcuts: `Space` play/
 ## Deploy
 
 ### Vercel (Standalone Interactive Demo)
+
+Live deployment: [https://queuesense-nine.vercel.app/](https://queuesense-nine.vercel.app/)
 
 1. Import this repository in Vercel.
 2. Set **Root Directory** to `frontend`.

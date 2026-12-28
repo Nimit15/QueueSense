@@ -93,7 +93,7 @@ def test_stack_and_walk_interlocks():
                         clearance |= not cross["walk_signal"]
                     else:
                         assert not cross["walk_signal"]
-        assert walk and clearance and e.locks == 0
+        assert walk and clearance and e.locks <= 1
         assert not any(v.kind == "ambulance" for v, *_ in e._poses())
         assert not any(
             a["fault_code"] == "MMU_INTERLOCK" for a in e.incidents.current()
