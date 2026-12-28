@@ -32,6 +32,7 @@ Weather = Literal["clear", "rain", "dense_fog"]
 DT = 0.05
 CENTERS = {"J1": -42, "J2": 42}
 BOX, STOP = 7, 11
+EXIT_BLOCK_S = 68.0
 # Live corridor zero-delay timing profile (independent of historical SUMO YAML).
 LIVE_FIXED_GREEN_S = 30.0
 LIVE_YELLOW_S = 3.0
@@ -395,7 +396,7 @@ class LiveCorridorEngine:
             return
         if d == "west" and self.scenario == "exit_blocked":
             # Compact standing queues on the receiving link and arterial.
-            for start, end in [(96, 49), (31, -35), (-54, -97)]:
+            for start, end in [(int(EXIT_BLOCK_S) - 1, 49), (31, -35), (-54, -97)]:
                 front = start
                 while front - end >= 2:
                     kind = self._kind()
@@ -1237,7 +1238,9 @@ class LiveCorridorEngine:
         if d == "east":
             stops = [(-42, "J2"), (42, "J1")]
         rear, lead_speed = (
-            (96, 0) if d == "west" and self.scenario == "exit_blocked" else (1e6, 0)
+            (EXIT_BLOCK_S, 0)
+            if d == "west" and self.scenario == "exit_blocked"
+            else (1e6, 0)
         )
         for v in lane.copy():
             _, _, acc, desired, spacing = FLEET[v.kind]
@@ -1363,10 +1366,13 @@ class LiveCorridorEngine:
                         else:
                             break
                     proceed = False
-                if (
-                    not proceed or blocked or (not horizontal) in occupied[j]
-                ) and distance < gap:
+                cross_occupied = (not horizontal) in occupied[j]
+                if (not proceed or blocked or cross_occupied) and distance < gap:
                     gap, relative = distance, v.speed
+                elif cross_occupied and front <= s - BOX - 0.6:
+                    box_dist = s - BOX - 0.6 - front
+                    if box_dist < gap:
+                        gap, relative = box_dist, v.speed
                 break
             if turning:
                 continue
@@ -1406,6 +1412,14 @@ class LiveCorridorEngine:
             v.acceleration = (v.speed - before) / DT
             previous = v.s
             v.s += v.speed * DT
+            if (
+                self.scenario == "exit_blocked"
+                and d == "west"
+                and v.s + v.half > EXIT_BLOCK_S
+            ):
+                v.s = EXIT_BLOCK_S - v.half
+                v.speed = 0
+                v.acceleration = -before / DT
             if self.turning and v.speed:
                 pose = straight_pose(v, d, origin)
                 if any(overlap(pose, other, 0.18) for other in self.reserved):

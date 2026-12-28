@@ -572,3 +572,41 @@ def test_replay_confirm_and_smooth():
     assert metrics.update(10, 0.2) == (10, 0.2)
     assert metrics.update(20, 0.8) == pytest.approx((13.5, 0.41))
     assert metrics.update(10, 0.2) == pytest.approx((12.275, 0.3365))
+
+
+@pytest.mark.parametrize("mode", ["normal_fixed", "queuesense_v2"])
+def test_exit_blocked_physical_barrier_stops_vehicles(mode):
+    from queuesense.simulation.live_corridor import EXIT_BLOCK_S
+
+    with closing(LiveCorridorEngine(mode, "exit_blocked")) as e:
+        for _ in range(160):
+            e.step()
+            for lane_key in (("west", 0, 0), ("west", 0, 1), ("west", 0, 2)):
+                for v in e.lanes[lane_key]:
+                    assert v.s + v.half <= EXIT_BLOCK_S + 1e-6
+
+
+def test_box_conflict_blocks_perpendicular_traffic():
+    from queuesense.core.state import Phase
+    from queuesense.simulation.live_corridor import overlap, straight_pose
+
+    with closing(LiveCorridorEngine("normal_fixed", "normal")) as e:
+        isolate(e)
+        e.phase["J2"] = Phase.NS_GREEN
+        e.since["J2"] = e.time
+        # Stalled eastbound/westbound car inside J2's crossing box (x = 42)
+        stuck = e._vehicle("car", 42.0, 0.0, lane=0)
+        stuck.stalled = True
+        e.lanes["west", 0, 0].append(stuck)
+        # Approaching northbound car on green NS axis heading toward J2 box
+        cross = e._vehicle("car", -16.0, 6.0, lane=0)
+        e.lanes["north", 42, 0].append(cross)
+        for _ in range(120):
+            e.step()
+            assert not overlap(
+                straight_pose(stuck, "west", 0),
+                straight_pose(cross, "north", 42),
+                margin=0.0,
+            )
+            assert cross.s + cross.half < 0.0
+

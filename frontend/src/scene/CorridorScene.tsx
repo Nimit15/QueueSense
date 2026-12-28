@@ -59,7 +59,7 @@ function Atmosphere({ split }: { split: boolean }) {
     ),
   )
   useLayoutEffect(() => {
-    target.current.set(view === 1 ? -42 : view === 2 ? 42 : 0, 0, 0)
+    target.current.set(view === 1 ? -42 : view === 2 ? 42 : 0, 0, split && !stacked && !portrait ? -11 : 0)
     goal.current
       .fromArray(
         stacked ? [34, 187, 105] : portrait ? [144, 169, 32] : split ? [127, 165, 76] : [54, 166, 131],
@@ -122,10 +122,19 @@ function ProjectEvent({ anchor }: Anchor) {
   useFrame(({ camera, size }) => {
     const el = anchor.current
     if (!el || !el.textContent) return
-    const bus = el.textContent.startsWith('Broken') ? frame().stalled_bus : null
-    const p = point.current
-      .set(bus?.x ?? (el.textContent === 'Clearing Ahead' || (el.textContent === 'Clearing Crossing' && frame().junctions.J2?.clearing_crossing) ? 42 : -42), bus ? 3.6 : 6, bus?.z ?? 0)
-      .project(camera)
+    const f = frame()
+    const bus = el.textContent.startsWith('Broken') ? f.stalled_bus : null
+    const j1Holding =
+      f.mode === 'queuesense_v2' &&
+      (f.receipts.J1?.regime === 'BLOCKED' || (f.junctions.J1?.exit_box_occupancy?.west ?? 0) >= 0.75) &&
+      !f.junctions.J1?.manual
+    const anchorX =
+      el.textContent === 'Clearing Ahead' ||
+      (el.textContent === 'Clearing Crossing' && f.junctions.J2?.clearing_crossing) ||
+      (el.textContent === 'Road Full · Holding' && !j1Holding)
+        ? 42
+        : -42
+    const p = point.current.set(bus?.x ?? anchorX, bus ? 3.6 : 6, bus?.z ?? 0).project(camera)
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
       el.style.visibility = 'hidden'
       return
@@ -171,10 +180,15 @@ function EventChip({ side, anchor }: Anchor & { side: 'left' | 'right' }) {
     if (junctions.J1?.sensor_health === 'PEER_ASSISTED' || junctions.J2?.sensor_health === 'PEER_ASSISTED') return 'Neighbor Assist'
     if (kpis?.emergency_stage === 'FLUSHING_J2') return 'Clearing Ahead'
     if (kpis?.emergency_stage === 'CORRIDOR_CLEAR') return 'Green Path Open'
+    const j1Holding =
+      (receipts.J1?.regime === 'BLOCKED' || (junctions.J1?.exit_box_occupancy?.west ?? 0) >= 0.75) &&
+      !junctions.J1?.manual
+    const j2Holding =
+      (receipts.J2?.regime === 'BLOCKED' || (junctions.J2?.exit_box_occupancy?.west ?? 0) >= 0.75) &&
+      !junctions.J2?.manual
     if (f.stalled_bus) return 'Broken Bus · Rerouting'
     if (kpis?.emergency_stage === 'RECOVERY') return 'Resuming Normal'
-    if (receipts.J1?.regime === 'BLOCKED' && junctions.J1?.phase !== 'EW_GREEN' && !junctions.J1?.manual)
-      return 'Road Full · Holding'
+    if ((j1Holding || j2Holding) && !kpis?.watchdog_fallback) return 'Road Full · Holding'
     return ''
   })
   return (
@@ -184,6 +198,69 @@ function EventChip({ side, anchor }: Anchor & { side: 'left' | 'right' }) {
     >
       {event}
     </strong>
+  )
+}
+function Roadblock() {
+  const frame = usePane()
+  const group = useRef<Group>(null!)
+  useFrame(() => {
+    group.current.visible = frame().scenario === 'exit_blocked'
+  })
+  return (
+    <group ref={group} position={[68, 0, -3.4]} visible={false}>
+      {[-1.55, 1.55].map((zOff) => (
+        <group key={zOff} position={[0, 0, zOff]}>
+          {[-1.1, 1.1].map((s) => (
+            <mesh key={s} position={[0, 0.85, s]} castShadow>
+              <boxGeometry args={[0.16, 1.7, 0.16]} />
+              <meshStandardMaterial color="#1e293b" roughness={0.7} />
+            </mesh>
+          ))}
+          {[0, 1, 2, 3, 4].map((idx) => (
+            <mesh key={idx} position={[0.02, 1.4, -1.2 + idx * 0.6]} castShadow>
+              <boxGeometry args={[0.18, 0.48, 0.58]} />
+              <meshStandardMaterial
+                color={idx % 2 === 0 ? '#f97316' : '#f8fafc'}
+                emissive={idx % 2 === 0 ? '#ea580c' : '#cbd5e1'}
+                emissiveIntensity={0.28}
+                roughness={0.45}
+              />
+            </mesh>
+          ))}
+          {[0, 1, 2, 3, 4].map((idx) => (
+            <mesh key={'b' + idx} position={[0.02, 0.78, -1.2 + idx * 0.6]} castShadow>
+              <boxGeometry args={[0.18, 0.36, 0.58]} />
+              <meshStandardMaterial
+                color={idx % 2 === 1 ? '#f97316' : '#f8fafc'}
+                emissive={idx % 2 === 1 ? '#ea580c' : '#cbd5e1'}
+                emissiveIntensity={0.24}
+                roughness={0.45}
+              />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {[-2.3, 0, 2.3].map((zOff) => (
+        <group key={'c' + zOff} position={[-1.4, 0, zOff]}>
+          <mesh position={[0, 0.08, 0]}>
+            <boxGeometry args={[0.7, 0.16, 0.7]} />
+            <meshStandardMaterial color="#1e293b" />
+          </mesh>
+          <mesh position={[0, 0.55, 0]} castShadow>
+            <coneGeometry args={[0.28, 0.9, 10]} />
+            <meshStandardMaterial color="#f97316" emissive="#ea580c" emissiveIntensity={0.35} roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 0.52, 0]}>
+            <cylinderGeometry args={[0.16, 0.21, 0.16, 10]} />
+            <meshStandardMaterial color="#f8fafc" emissive="#e2e8f0" emissiveIntensity={0.25} />
+          </mesh>
+          <mesh position={[0, 1.05, 0]}>
+            <sphereGeometry args={[0.12, 8, 8]} />
+            <meshBasicMaterial color="#fbbf24" toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+    </group>
   )
 }
 export const CorridorScene = memo(function CorridorScene({
@@ -236,6 +313,7 @@ export const CorridorScene = memo(function CorridorScene({
           <StaticPass>
             <Rain />
             <JunctionSignals />
+            <Roadblock />
             <IndianFleet />
             <Pedestrians />
           </StaticPass>

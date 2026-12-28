@@ -108,7 +108,13 @@ function Head({ id, index }: { id: string; index: number }) {
       if (remaining) {
         digit.current.material.map = digits[Math.max(0, Math.min(digits.length - 1, Math.ceil(remaining) - 1))]
       }
-    } else if (isFixed && junction?.fixed_countdown_s != null && junction.fixed_countdown_s > 0 && active >= 0) {
+    } else if (
+      isFixed &&
+      (index === 0 || index === 1) &&
+      junction?.fixed_countdown_s != null &&
+      junction.fixed_countdown_s > 0 &&
+      active >= 0
+    ) {
       const phaseColor = active === 2 ? 'green' : active === 1 ? 'amber' : 'red'
       digit.current.visible = true
       digit.current.material.map = getFixedDigitTexture(junction.fixed_countdown_s, phaseColor)

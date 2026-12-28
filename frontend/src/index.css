@@ -243,7 +243,7 @@ output {
 }
 .comparison {
   position: absolute;
-  top: 108px;
+  top: 96px;
   left: 0;
   width: 100%;
   justify-content: space-around;
@@ -253,8 +253,14 @@ output {
 .comparison small {
   background: var(--panel-bg);
   font-variant-numeric: tabular-nums;
-  padding: 8px 17px;
+  padding: 5px 14px;
   font-weight: 650;
+  font-size: 12px;
+  gap: 10px;
+}
+.comparison span {
+  display: flex;
+  align-items: center;
 }
 .comparison small {
   position: absolute;

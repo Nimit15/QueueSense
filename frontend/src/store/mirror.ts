@@ -28,6 +28,7 @@ const fleet = {
 
 const arms = ['north', 'south', 'west', 'east'] as const
 const centers = [-42, 42] as const
+const EXIT_BLOCK_S = 68
 const dt = 0.05
 const BOX = 7
 const STOP = 11
@@ -119,7 +120,7 @@ class Road {
       let positions: number[]
       if (scenario === 'exit_blocked') {
         if (lane === 0) {
-          positions = [94, 88, 82, 76, 70, 64, 58, 52, 28, 22, 16, 10, 4, -2, -8, -14, -20, -26, -32, -56, -65, -74, -84]
+          positions = [64, 58, 52, 28, 22, 16, 10, 4, -2, -8, -14, -20, -26, -32, -56, -65, -74, -84]
         } else if (lane === 1) {
           positions = [72, 16, -24, -68]
         } else {
@@ -298,6 +299,20 @@ class Road {
       }
       if (Math.floor(v.lane / 2) - 1 !== jIndex) return false
       return Math.abs(v.s) < BOX + v.length / 2
+    })
+  }
+
+  boxOccupiedByAxis(jIndex: number, axis: 'EW' | 'NS') {
+    const center = centers[jIndex]
+    return this.cars.some((v) => {
+      const isEW = v.lane < 2
+      if ((axis === 'EW') !== isEW) return false
+      if (isEW) {
+        const x = v.s * (v.lane ? -1 : 1)
+        return Math.abs(x - center) < BOX + v.length / 2 + 0.5
+      }
+      if (Math.floor(v.lane / 2) - 1 !== jIndex) return false
+      return Math.abs(v.s) < BOX + v.length / 2 + 0.5
     })
   }
 
@@ -618,20 +633,26 @@ class Road {
       if (this.tick % cadence === 0 && (line.at(-1)?.s ?? 0) > -limit + 14) {
         this.add(lane, -limit)
       }
-      let rear = blocked && lane === 0 ? 96 : Infinity
+      let rear = blocked && lane === 0 ? EXIT_BLOCK_S : Infinity
       for (const v of line) {
         let stop = rear
         const sign = lane % 2 ? -1 : 1
         const front = v.s + v.length / 2
+        const myAxis: 'EW' | 'NS' = lane < 2 ? 'EW' : 'NS'
+        const crossAxis: 'EW' | 'NS' = myAxis === 'EW' ? 'NS' : 'EW'
 
         this.phases.forEach((p, i) => {
           if (lane >= 2 && Math.floor(lane / 2) !== i + 1) return
           const center = lane < 2 ? centers[i] * sign : 0
           const edge = center - STOP
-          const axisMatch = p.axis === (lane < 2 ? 'EW' : 'NS')
+          const boxEdge = center - BOX - 0.6
+          const axisMatch = p.axis === myAxis
           const smartHold = this.smart && !this.backup && lane === 0 && blocked
-          if (front <= edge && (p.light !== 'GREEN' || !axisMatch || smartHold)) {
+          const crossOccupied = this.boxOccupiedByAxis(i, crossAxis)
+          if (front <= edge && (p.light !== 'GREEN' || !axisMatch || smartHold || crossOccupied)) {
             stop = Math.min(stop, edge)
+          } else if (crossOccupied && front <= boxEdge) {
+            stop = Math.min(stop, boxEdge)
           }
           // Track locked intrusions inside crossing box
           if (Math.abs(v.s - center) < BOX + v.length / 2) {
@@ -655,6 +676,11 @@ class Road {
         v.speed = Math.max(0, Math.min(prev + accel, maxSpd, brakeSpd, hardCap))
         v.acceleration = (v.speed - prev) / dt
         v.s += dt * v.speed
+        if (blocked && lane === 0 && v.s + v.length / 2 > EXIT_BLOCK_S) {
+          v.s = EXIT_BLOCK_S - v.length / 2
+          v.speed = 0
+          v.acceleration = 0
+        }
         if (v.speed < 0.5 && !v.stalled) {
           v.wait += dt
           this.totalWait += dt
