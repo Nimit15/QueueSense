@@ -1,6 +1,6 @@
 <div align="center">
 
-# QueueSense v2.0
+# QueueSense
 
 Adaptive traffic signals for Indian intersections that check for open space beyond the crossing before releasing a queue.
 
